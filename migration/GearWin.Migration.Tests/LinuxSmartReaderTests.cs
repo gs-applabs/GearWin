@@ -31,6 +31,46 @@ public sealed class LinuxSmartReaderTests
     }
 
     [Fact]
+    public void NativeTypeProbeRejectsRegularFilesCharacterDevicesAndSymlinks()
+    {
+        if (!LinuxTransferFile.Supported) return;
+        var path = Path.Combine(Path.GetTempPath(), "gearwin-smart-type-" + Guid.NewGuid().ToString("N"));
+        var link = path + ".link";
+        try
+        {
+            File.WriteAllText(path, "fixture");
+            File.CreateSymbolicLink(link, path);
+            Assert.Null(LinuxTransferFile.BlockIdentity(path));
+            Assert.Null(LinuxTransferFile.BlockIdentity(link));
+            Assert.Null(LinuxTransferFile.BlockIdentity("/dev/null"));
+            Assert.Null(LinuxTransferFile.BlockIdentity(path + ".missing"));
+        }
+        finally { File.Delete(link); File.Delete(path); }
+    }
+
+    [Fact]
+    public void ReportKeepsFailedLiveReadSeparateFromImportedPass()
+    {
+        var imported = LinuxSmartEvidence.Parse(Json());
+        var snapshot = new LinuxHealthSnapshot(1, DateTimeOffset.UtcNow, "fixture", null, 500,
+            new(null,null,null,null), null,null, new(false,true,Array.Empty<LinuxThermalZone>()))
+        {
+            LiveSmart = new("sda","DeviceIdentityUnavailable",DateTimeOffset.UtcNow,null),
+            ImportedSmart = imported
+        };
+        var html = LinuxHealthReport.Render(snapshot);
+        int start = html.IndexOf("Selected device SMART observation", StringComparison.Ordinal);
+        int end = html.IndexOf("Imported SMART report", StringComparison.Ordinal);
+        Assert.True(start >= 0 && end > start);
+        var live = html[start..end];
+        Assert.Contains("Device identity unavailable",live);
+        Assert.DoesNotContain("Pass reported",live);
+        Assert.Contains("Pass reported",html[end..]);
+        Assert.Contains("Not a live device observation",html[end..]);
+        Assert.DoesNotContain("PRIVATE_SERIAL",html);
+    }
+
+    [Fact]
     public async Task MissingIdentityOrToolNeverStartsProcess()
     {
         Task<LinuxSmartReader.CommandResult> Forbidden(string a,string b,CancellationToken c) => throw new Exception("No process");

@@ -163,7 +163,20 @@ public static class LinuxHealthReport
             html.Append("<dl>");
             Pair("Selected device", live.Device);
             Pair("Observation UTC", live.ObservedAtUtc.ToUniversalTime().ToString("u", Culture));
-            Pair("Read outcome", live.Status);
+            Pair("Read outcome", live.Status switch
+            {
+                "DeviceIdentityUnavailable" => "Device identity unavailable",
+                "DeviceIdentityChanged" => "Device identity changed; report discarded",
+                "SmartctlUnavailable" => "Smartctl not available in a standard system directory",
+                "InvalidExitStatus" => "Invalid process exit status",
+                "ExitStatusMismatch" => "Process and report exit statuses differ; report discarded",
+                "TimedOut" => "Read deadline exceeded",
+                "ReadUnavailable" => "Read unavailable or report not confirmed",
+                "AcquisitionIncomplete" => "Acquisition incomplete",
+                "ReportWithDiagnosticOutput" => "Report returned with additional diagnostic output",
+                "ReportReturned" => "Report returned (not a health verdict)",
+                _ => "Unconfirmed read outcome"
+            });
             html.Append("</dl>");
             if (live.Evidence is LinuxSmartObservation liveEvidence) SmartDetails(liveEvidence);
         }
