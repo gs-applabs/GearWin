@@ -97,6 +97,22 @@ public static class LinuxHealthReport
             }
             html.Append("</tbody></table></div>");
         }
+        html.Append("</section><section><h2>Kernel block devices</h2><p class=\"muted\">");
+        var block = snapshot.BlockDevices;
+        html.Append(block.SourceReadable ? block.Incomplete ? "Partial kernel block inventory." : "Kernel block inventory read." :
+            "Kernel block inventory unavailable.");
+        html.Append(" Not a physical disk count. Virtual and stacked devices can overlap; capacities are not summed. Not free space or SMART health.</p>");
+        if (block.Devices.Count == 0) html.Append("<p>No block device observations available.</p>");
+        else
+        {
+            static string FlagText(bool? value) => value.HasValue ? value.Value ? "Yes" : "No" : "Unavailable";
+            html.Append("<div class=\"scroll\"><table><thead><tr><th scope=\"col\">Kernel device</th><th scope=\"col\">Capacity</th><th scope=\"col\">Read-only flag</th><th scope=\"col\">Removable flag</th><th scope=\"col\">Rotational flag</th></tr></thead><tbody>");
+            foreach (var device in block.Devices.Take(LinuxBlockInventory.MaxDevices))
+                html.Append("<tr><td>").Append(E(device.Name)).Append("</td><td>").Append(E(Bytes(device.CapacityBytes)))
+                    .Append("</td><td>").Append(FlagText(device.ReadOnly)).Append("</td><td>").Append(FlagText(device.Removable))
+                    .Append("</td><td>").Append(FlagText(device.Rotational)).Append("</td></tr>");
+            html.Append("</tbody></table></div>");
+        }
         html.Append("</section><footer>Read-only snapshot. No health score, hardware safety verdict, or continuous monitoring. Unknown readings are not zero.</footer></main></body></html>");
         return html.ToString();
     }
