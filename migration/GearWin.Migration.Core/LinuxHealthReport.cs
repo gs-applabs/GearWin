@@ -78,6 +78,25 @@ public static class LinuxHealthReport
                     .Append("</td><td>").Append(E(N(zone.Celsius, " °C"))).Append("</td></tr>");
             html.Append("</tbody></table></div>");
         }
+        html.Append("</section><section><h2>Hardware monitor channels</h2><p class=\"muted\">");
+        var hwmon = snapshot.HardwareMonitor;
+        html.Append(hwmon.SourceReadable ? hwmon.Incomplete ? "Partial hardware monitor inventory." :
+            "Kernel channel inventory read; not proof of complete hardware coverage." : "Hardware monitor source unavailable.");
+        html.Append(" Driver labels are not confirmed component identities. Unknown temperature units remain raw.</p>");
+        if (hwmon.Channels.Count == 0) html.Append("<p>No hardware monitor observations available.</p>");
+        else
+        {
+            html.Append("<div class=\"scroll\"><table><thead><tr><th scope=\"col\">Device / driver</th><th scope=\"col\">Channel</th><th scope=\"col\">Reading</th></tr></thead><tbody>");
+            foreach (var channel in hwmon.Channels.Take(LinuxHardwareMonitor.MaxChannels))
+            {
+                string reading = channel.Unit != null ? N(channel.Value, " " + channel.Unit) :
+                    channel.RawValue is long raw ? raw.ToString(Culture) + " (raw; unit unconfirmed)" : "Unavailable";
+                html.Append("<tr><td>").Append(E(channel.Device + " / " + (channel.DriverLabel ?? "Unavailable")))
+                    .Append("</td><td>").Append(E(channel.Channel + (channel.Label == null ? "" : " · " + channel.Label)))
+                    .Append("</td><td>").Append(E(reading)).Append("</td></tr>");
+            }
+            html.Append("</tbody></table></div>");
+        }
         html.Append("</section><footer>Read-only snapshot. No health score, hardware safety verdict, or continuous monitoring. Unknown readings are not zero.</footer></main></body></html>");
         return html.ToString();
     }

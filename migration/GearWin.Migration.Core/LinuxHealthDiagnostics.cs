@@ -14,7 +14,11 @@ public sealed record LinuxThermalZone(string Zone, string? Type, double? Celsius
 public sealed record LinuxThermalInventory(bool SourceReadable, bool Incomplete, IReadOnlyList<LinuxThermalZone> Zones);
 public sealed record LinuxHealthSnapshot(int SchemaVersion, DateTimeOffset CapturedAtUtc, string Scope,
     double? CpuNonIdlePercent, double CpuSampleMilliseconds, LinuxMemoryObservation Memory,
-    LinuxLoadObservation? LoadAverage, double? UptimeSeconds, LinuxThermalInventory ThermalZones);
+    LinuxLoadObservation? LoadAverage, double? UptimeSeconds, LinuxThermalInventory ThermalZones)
+{
+    public LinuxHwmonInventory HardwareMonitor { get; init; } =
+        new(false, true, Array.Empty<LinuxHwmonChannel>());
+}
 
 // Read-only Linux kernel evidence. This is a finite requested observation,
 // not a scheduler, background monitor, health score or cgroup utilization.
@@ -40,15 +44,17 @@ public static class LinuxHealthDiagnostics
         var load = ParseLoad(ReadProc("/proc/loadavg"));
         var uptime = ParseUptime(ReadProc("/proc/uptime"));
         var thermals = ReadThermalZones(ct);
+        var hwmon = LinuxHardwareMonitor.Read(ct);
         ct.ThrowIfCancellationRequested();
         return new(1, DateTimeOffset.UtcNow,
-            "Observed Linux procfs counters and sysfs thermal zones; may describe the host rather than the container/cgroup. CPU excludes idle and iowait, includes steal. Thermal zone types are kernel labels, not confirmed component identities; no storage or health-score claim.",
-            elapsed is >= 450 and <= 5000 ? CpuNonIdle(before, after) : null, elapsed, memory, load, uptime, thermals);
+            "Observed Linux procfs counters, sysfs thermal zones and hwmon channels; may describe the host rather than the container/cgroup. CPU excludes idle and iowait, includes steal. Thermal zone types are kernel labels, not confirmed component identities; no storage or health-score claim.",
+            elapsed is >= 450 and <= 5000 ? CpuNonIdle(before, after) : null, elapsed, memory, load, uptime, thermals)
+        { HardwareMonitor = hwmon };
     }
 
     private static string? ReadProc(string path) => ReadKernelText(path, MaxProcBytes);
 
-    private static string? ReadKernelText(string path, int maxBytes)
+    internal static string? ReadKernelText(string path, int maxBytes)
     {
         // Kernel pseudo files can report a length of zero. Bound actual reads,
         // not reported size. Callers use fixed kernel directories/attributes.

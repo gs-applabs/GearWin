@@ -77,6 +77,7 @@ public sealed class LinuxHealthDiagnosticsTests
         Assert.NotNull(result.LoadAverage);
         if (result.CpuNonIdlePercent is double cpu) Assert.InRange(cpu, 0, 100);
         Assert.True(result.ThermalZones.Zones.Count <= LinuxHealthDiagnostics.MaxThermalZones);
+        Assert.True(result.HardwareMonitor.Channels.Count <= LinuxHardwareMonitor.MaxChannels);
         Assert.True(result.CpuSampleMilliseconds >= 450);
     }
 
