@@ -43,7 +43,8 @@ public sealed class GpuBufferBenchmarkTests
     {
         Assert.Equal(45, GpuBufferBenchmark.ExactTemperature(Adapter, new[] { new GpuSensorReading("fixture gpu", 45, null) }));
         Assert.Null(GpuBufferBenchmark.ExactTemperature(Adapter, new[] { new GpuSensorReading("another GPU", 45, null) }));
-        Assert.Null(GpuBufferBenchmark.ExactTemperature(Adapter, new[] { new GpuSensorReading("Fixture GPU", 45, null), new GpuSensorReading("other", 40, null) }));
+        Assert.Equal(45, GpuBufferBenchmark.ExactTemperature(Adapter, new[] { new GpuSensorReading("Fixture GPU", 45, null), new GpuSensorReading("other", 40, null) }));
+        Assert.Null(GpuBufferBenchmark.ExactTemperature(Adapter, new[] { new GpuSensorReading("Fixture GPU", 45, null), new GpuSensorReading(" fixture gpu ", 40, null) }));
     }
 
     [Theory]

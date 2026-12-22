@@ -442,7 +442,8 @@ namespace OptimizerWpf.Views
             BtnFrameProbe.IsEnabled = idle;
             BtnFrameCancel.IsEnabled = _frameActive;
             BtnFrameExport.IsEnabled = idle && _frameCurrent != null;
-            BtnGpuBenchmark.IsEnabled = idle;
+            BtnGpuBenchmark.IsEnabled = idle && CmbGpuAdapter.SelectedItem is DxgiAdapter;
+            CmbGpuAdapter.IsEnabled = BtnGpuRefresh.IsEnabled = idle;
             BtnGpuCancel.IsEnabled = _gpuActive;
             BtnGpuExport.IsEnabled = idle && _gpuCurrent != null;
         }
@@ -591,12 +592,39 @@ namespace OptimizerWpf.Views
             RefreshFrameActions();
         }
 
-        private async void BtnGpuBenchmark_Click(object sender, RoutedEventArgs e)
+        private async void BtnGpuRefresh_Click(object sender, RoutedEventArgs e)
         {
             if (_cpuWork != null || _benchmarkWork != null || _benchmarkExport != null || !IsLoaded || !IsVisible) return;
-            if (ThemedMessageBox.Show(LanguageService.T("GpuBench_Description") + "\n\n" + LanguageService.T("DryRun_Footer"),
+            using var work = new System.Threading.CancellationTokenSource();
+            _cpuWork = work;
+            SetGpuBusy(true);
+            CmbGpuAdapter.ItemsSource = null;
+            TxtGpuBenchmark.Text = LanguageService.T("Sys_LoadingEllipsis");
+            try
+            {
+                var adapters = await GearWinCore.RunAsync(CoreWork.HardwareScan,
+                    () => System.Threading.Tasks.Task.Run(GpuAdapterService.ReadBenchmarkAdapters, work.Token), ct: work.Token);
+                work.Token.ThrowIfCancellationRequested();
+                if (!IsLoaded || !IsVisible) return;
+                CmbGpuAdapter.ItemsSource = adapters;
+                CmbGpuAdapter.SelectedIndex = adapters.Count == 1 ? 0 : -1;
+                TxtGpuBenchmark.Text = adapters.Count == 0 ? LanguageService.T("GpuBench_AdapterRequired")
+                    : adapters.Count > 1 ? LanguageService.T("GpuBench_Select") : "";
+            }
+            catch (OperationCanceledException) when (work.IsCancellationRequested)
+            { if (IsLoaded) TxtGpuBenchmark.Text = LanguageService.T("Err_Cancelled"); }
+            catch (Exception ex) { if (IsLoaded) TxtGpuBenchmark.Text = UserError.Text(ex); }
+            finally { _cpuWork = null; SetGpuBusy(false); }
+        }
+
+        private async void BtnGpuBenchmark_Click(object sender, RoutedEventArgs e)
+        {
+            if (_cpuWork != null || _benchmarkWork != null || _benchmarkExport != null || !IsLoaded || !IsVisible ||
+                CmbGpuAdapter.SelectedItem is not DxgiAdapter selected) return;
+            if (ThemedMessageBox.Show(selected.Description + "\n\n" + LanguageService.T("GpuBench_Description") + "\n\n" + LanguageService.T("DryRun_Footer"),
                     LanguageService.T("GpuBench_Title"), MessageBoxButton.YesNo, MessageBoxImage.Question) != MessageBoxResult.Yes) return;
-            if (_cpuWork != null || _benchmarkWork != null || _benchmarkExport != null || !IsLoaded || !IsVisible) return;
+            if (_cpuWork != null || _benchmarkWork != null || _benchmarkExport != null || !IsLoaded || !IsVisible ||
+                !Equals(CmbGpuAdapter.SelectedItem, selected)) return;
             using var work = new System.Threading.CancellationTokenSource();
             _cpuWork = work;
             var prior = _gpuCurrent;
@@ -613,7 +641,7 @@ namespace OptimizerWpf.Views
                     if (ReferenceEquals(_cpuWork, work) && !work.IsCancellationRequested && IsLoaded)
                         BarGpuBenchmark.Value = Math.Min(GpuBufferBenchmark.Blocks - 1, n);
                 });
-                var result = await GpuBufferBenchmark.RunAsync(progress, work.Token);
+                var result = await GpuBufferBenchmark.RunAsync(selected, progress, work.Token);
                 work.Token.ThrowIfCancellationRequested();
                 if (!IsLoaded || !IsVisible) { activity.EndKey("Err_Cancelled"); return; }
                 _gpuCurrent = result;
@@ -921,6 +949,18 @@ namespace OptimizerWpf.Views
                 BtnExportBenchmark.IsEnabled = false;
                 _benchmarkExport?.Cancel();
             };
+            CmbGpuAdapter.SelectionChanged += (_, _) =>
+            {
+                if (_gpuCurrent?.Adapter != CmbGpuAdapter.SelectedItem as DxgiAdapter)
+                {
+                    _gpuCurrent = _gpuPrevious = null;
+                    ClearBenchmarkVisual(GpuBenchmarkVisual);
+                    BarGpuBenchmark.Value = 0;
+                    TxtGpuBenchmark.Text = "";
+                }
+                RefreshFrameActions();
+            };
+            RefreshFrameActions();
             TxtVaultSafetyDescription.Text = LanguageService.T("Vault_SafetyDescription");
             BtnLockFolder.Content = LanguageService.T("Vault_EncryptCopy");
             ListStartup.ItemsSource = _startup;

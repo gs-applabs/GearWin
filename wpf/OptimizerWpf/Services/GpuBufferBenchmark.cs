@@ -30,23 +30,31 @@ internal static class GpuBufferBenchmark
 
     internal static int? ExactTemperature(DxgiAdapter adapter, IReadOnlyList<GpuSensorReading> readings)
     {
-        // Strict single-adapter admission also requires one exactly named
-        // sensor. Never borrow another GPU's temperature.
-        if (adapter.Software || readings.Count != 1 ||
-            !string.Equals(readings[0].HardwareName.Trim(), adapter.Description.Trim(), StringComparison.OrdinalIgnoreCase))
-            return null;
-        return readings[0].TemperatureCelsius;
+        // The native inventory independently requires a unique physical
+        // adapter name. The sensor snapshot must also contain exactly one
+        // matching name; unrelated GPU sensors are never borrowed.
+        if (adapter.Software || string.IsNullOrWhiteSpace(adapter.Description)) return null;
+        var matches = readings.Where(r => string.Equals(r.HardwareName.Trim(), adapter.Description.Trim(),
+            StringComparison.OrdinalIgnoreCase)).Take(2).ToArray();
+        return matches.Length == 1 ? matches[0].TemperatureCelsius : null;
     }
 
-    internal static Task<Result> RunAsync(IProgress<int>? progress, CancellationToken ct) =>
+    internal static Task<Result> RunAsync(DxgiAdapter selected, IProgress<int>? progress, CancellationToken ct) =>
         GearWinCore.RunAsync(CoreWork.Benchmark, () => Task.Run(() =>
         {
             ct.ThrowIfCancellationRequested();
             using var demand = SensorService.Subscribe();
             if (demand == null) throw new IOException(LanguageService.T("GpuBench_SensorRequired"));
-            var result = GpuAdapterService.WithSingleHardwareAdapter((adapter, pointer) =>
+            var result = GpuAdapterService.WithBenchmarkAdapter(selected, (adapter, pointer) =>
             {
-                int? Sensor() => ExactTemperature(adapter, SensorService.ReadGpuSensors());
+                int? Sensor()
+                {
+                    ct.ThrowIfCancellationRequested();
+                    // Revalidate eligibility at every actual thermal sample.
+                    // This is a finite workload, not an idle polling service.
+                    if (!GpuAdapterService.ReadBenchmarkAdapters().Contains(adapter)) return null;
+                    return ExactTemperature(adapter, SensorService.ReadGpuSensors());
+                }
                 var initial = new BenchmarkThermalGuard(Sensor, limit: ThermalLimit, requireKnown: true,
                     stopKey: "GpuBench_ThermalStop", requiredKey: "GpuBench_SensorRequired");
                 initial.Check(ct, force: true);
@@ -54,7 +62,7 @@ internal static class GpuBufferBenchmark
                 return Measure(adapter, native.FeatureLevel, native.Read, Sensor, progress, ct);
             });
             ct.ThrowIfCancellationRequested();
-            var stillMatches = GpuAdapterService.WithSingleHardwareAdapter((adapter, _) => adapter == result.Adapter);
+            var stillMatches = GpuAdapterService.WithBenchmarkAdapter(selected, (adapter, _) => adapter == result.Adapter);
             if (!stillMatches) throw new IOException(LanguageService.T("Adv_OpNotConfirmed"));
             return result;
         }, ct), ct: ct);
@@ -111,7 +119,7 @@ internal static class GpuBufferBenchmark
         {
             schema = 1, exportedAtUtc = DateTimeOffset.UtcNow, protocol = Protocol, blockBytes = BlockBytes, blocks = Blocks,
             thermalLimitC = ThermalLimit, fullReadbackVerified = true,
-            caveat = "D3D11 default buffer copy to CPU-readable staging, flush, wait, map and managed readback wall time; includes driver/CPU overhead and possible shared-memory architecture. Not raw VRAM bandwidth, GPU compute/rendering throughput or game FPS. Thermal checks at block boundaries; no software fallback. Comparison only within this view on matching reported adapter and feature level.",
+            caveat = "D3D11 default buffer copy to CPU-readable staging, flush, wait, map and managed readback wall time; includes driver/CPU overhead and possible shared-memory architecture. Not raw VRAM bandwidth, GPU compute/rendering throughput or game FPS. Thermal checks at block boundaries; explicit hardware selection, unique adapter and sensor name, no software fallback. Comparison only within this view on matching reported adapter and feature level.",
             current = Map(current), previous = change.HasValue ? Map(previous!) : null, changePercent = change
         }, ct);
     }

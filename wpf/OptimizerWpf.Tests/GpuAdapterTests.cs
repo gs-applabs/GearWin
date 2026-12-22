@@ -65,6 +65,21 @@ public class GpuAdapterTests
         Assert.Null(GpuAdapterService.AdapterKey("_Total"));
     }
 
+
+    [Fact]
+    public void BenchmarkCandidatesRequireCompleteAndUniquePhysicalInventory()
+    {
+        var first = Adapters[0] with { Description = "Radeon" };
+        var second = Adapters[1] with { Description = "GeForce" };
+        var entries = new[] { (first, 0u), (second, 0u), (Adapters[2], 2u) };
+        Assert.Equal(new[] { first, second }, GpuAdapterService.BenchmarkCandidates(entries, true));
+        Assert.Empty(GpuAdapterService.BenchmarkCandidates(entries, false));
+        Assert.Empty(GpuAdapterService.BenchmarkCandidates(new[] { (first, 0u), (second with { Luid = first.Luid }, 0u) }, true));
+        Assert.Empty(GpuAdapterService.BenchmarkCandidates(new[] { (first, 0u), (second with { Description = " radeon " }, 0u) }, true));
+        Assert.Empty(GpuAdapterService.BenchmarkCandidates(new[] { (first, 0u), (second with { Description = "Radeon" }, 1u) }, true));
+        Assert.Equal(new[] { first }, GpuAdapterService.BenchmarkCandidates(new[] { (first, 0u), (second, 1u) }, true));
+    }
+
     [Fact]
     public void WindowsListsItsAdaptersWithStableKeys()
     {

@@ -221,6 +221,13 @@
                 <StackPanel>
                             <TextBlock Text="{tr:Tr GpuBench_Title}" Style="{StaticResource CardTitleStyle}" TextWrapping="Wrap"/>
                             <TextBlock Text="{tr:Tr GpuBench_Description}" Style="{StaticResource SubTextStyle}" TextWrapping="Wrap" Margin="0,6,0,10"/>
+                            <TextBlock Text="{tr:Tr GpuBench_Select}" Style="{StaticResource SubTextStyle}" Margin="0,0,0,4"/>
+                            <WrapPanel Margin="0,0,0,6">
+                                <ComboBox x:Name="CmbGpuAdapter" MinWidth="180" MaxWidth="440" Margin="0,0,8,6" DisplayMemberPath="Description"
+                                          AutomationProperties.Name="{tr:Tr GpuBench_Select}" AutomationProperties.AutomationId="benchmark.gpu.adapter"/>
+                                <Button x:Name="BtnGpuRefresh" Content="{tr:Tr Refresh}" Style="{StaticResource FlatButtonStyle}" Margin="0,0,8,6"
+                                        Padding="12,6" Click="BtnGpuRefresh_Click" AutomationProperties.AutomationId="benchmark.gpu.refresh"/>
+                            </WrapPanel>
                             <WrapPanel>
                                 <Button views:HeaderGlyphIcon.ActionKind="Play" x:Name="BtnGpuBenchmark" Content="{tr:Tr System_StartBenchmark}" Style="{StaticResource AccentButtonStyle}" Margin="0,0,8,6" Padding="12,6" Click="BtnGpuBenchmark_Click" AutomationProperties.AutomationId="benchmark.gpu.start"/>
                                 <Button x:Name="BtnGpuCancel" Content="{tr:Tr Cancel}" Style="{StaticResource FlatButtonStyle}" Margin="0,0,8,6" Padding="12,6" IsEnabled="False" Click="BtnGpuCancel_Click"/>

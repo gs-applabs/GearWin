@@ -164,16 +164,35 @@ internal static class GpuAdapterService
     internal static IReadOnlyList<DxgiAdapter> ReadAdapters() =>
         VisitAdapters((entries, _) => entries.Select(e => e.Info).ToArray());
 
-    // A native workload may borrow an adapter only while the existing
-    // enumerator owns the COM reference. Refuse partial enumeration, remote
-    // adapters, software fallback and ambiguous multi-adapter admission.
-    internal static T WithSingleHardwareAdapter<T>(Func<DxgiAdapter, IntPtr, T> action) =>
+    // Only a complete inventory can authorize a benchmark. A sensor name
+    // must identify exactly one physical adapter, including excluded remote
+    // adapters; identical names are not guessed or resolved by list order.
+    internal static IReadOnlyList<DxgiAdapter> BenchmarkCandidates(
+        IReadOnlyList<(DxgiAdapter Info, uint Flags)> entries, bool complete)
+    {
+        if (!complete) return Array.Empty<DxgiAdapter>();
+        var physical = entries.Where(e => !e.Info.Software).ToArray();
+        if (physical.Any(e => string.IsNullOrWhiteSpace(e.Info.Luid) || string.IsNullOrWhiteSpace(e.Info.Description)) ||
+            physical.Select(e => e.Info.Luid).Distinct(StringComparer.OrdinalIgnoreCase).Count() != physical.Length)
+            return Array.Empty<DxgiAdapter>();
+        return physical.Where(e => e.Flags == 0 &&
+            physical.Count(other => string.Equals(other.Info.Description.Trim(), e.Info.Description.Trim(),
+                StringComparison.OrdinalIgnoreCase)) == 1).Select(e => e.Info).ToArray();
+    }
+
+    internal static IReadOnlyList<DxgiAdapter> ReadBenchmarkAdapters() =>
+        VisitAdapters((entries, complete) => BenchmarkCandidates(
+            entries.Select(e => (e.Info, e.Flags)).ToArray(), complete));
+
+    // The chosen exact record is revalidated against a fresh enumeration;
+    // COM pointers never escape the enumerator or enter the UI.
+    internal static T WithBenchmarkAdapter<T>(DxgiAdapter selected, Func<DxgiAdapter, IntPtr, T> action) =>
         VisitAdapters((entries, complete) =>
         {
-            var hardware = entries.Where(e => !e.Info.Software).ToArray();
-            if (!complete || hardware.Length != 1 || hardware[0].Flags != 0)
+            if (!BenchmarkCandidates(entries.Select(e => (e.Info, e.Flags)).ToArray(), complete).Contains(selected))
                 throw new System.IO.IOException(LanguageService.T("GpuBench_AdapterRequired"));
-            return action(hardware[0].Info, hardware[0].Pointer);
+            var entry = entries.Single(e => e.Info == selected && e.Flags == 0);
+            return action(entry.Info, entry.Pointer);
         });
 
     private sealed record AdapterReference(DxgiAdapter Info, IntPtr Pointer, uint Flags);
