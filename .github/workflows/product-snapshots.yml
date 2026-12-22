@@ -339,9 +339,17 @@ jobs:
                   {
                       foreach(int width in new[]{920,440})
                       {
-                          card.Measure(new Size(width,double.PositiveInfinity));
-                          card.Arrange(new Rect(0,0,width,card.DesiredSize.Height));
-                          card.UpdateLayout();
+                          // Re-measure after templates and width changes have settled.
+                          for(int pass=0;pass<3;pass++)
+                          {
+                              card.InvalidateMeasure();
+                              card.Measure(new Size(width,double.PositiveInfinity));
+                              card.Arrange(new Rect(0,0,width,card.DesiredSize.Height));
+                              card.UpdateLayout();Pump(100);
+                          }
+                          var hub=(FrameworkElement)view.FindName("GameProviderHub");
+                          if(hub.ActualHeight<=0||hub.TranslatePoint(new Point(0,hub.ActualHeight),card).Y>card.ActualHeight+1)
+                              throw new Exception("Game library provider hub clipped.");
                           SaveDeck(card,Path.Combine(output,width==920 ? $"{theme}-games-library-{state}.png" : $"{theme}-games-library-{state}-narrow.png"));
                       }
                   }
@@ -363,6 +371,7 @@ jobs:
                       groups.Add(new GameProviderGroupVm(new[]{row}));
                   }
                   list.ItemsSource=groups;
+                  ((System.Windows.Controls.TextBlock)view.FindName("TxtGamePage")).Text="1 / 1";
                   var snapshot=new GameLibraryService.LibraryScan(groups.Select(g=>g.Selected.Entry).ToArray(),new[]{"Epic","Xbox"});
                   typeof(GamesMediaView).GetMethod("RenderProviderCounts",System.Reflection.BindingFlags.NonPublic|System.Reflection.BindingFlags.Instance)!.Invoke(view,new object[]{snapshot});
                   Shot("populated");

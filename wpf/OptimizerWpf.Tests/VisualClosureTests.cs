@@ -43,6 +43,25 @@ public class VisualClosureTests
         }
     }
 
+    [Fact]
+    public void GameGalleryLabelsUseThemeForegroundAndBoundedHeaderWrapping()
+    {
+        var doc = XDocument.Load(Path.Combine(Root(), "Views", "GamesMediaView.xaml"));
+        XNamespace x = "http://schemas.microsoft.com/winfx/2006/xaml";
+        foreach (var name in new[] { "PinGame", "ChkFavoriteGames", "ChkGameGrid", "ChkPendingGames" })
+        {
+            var check = Assert.Single(doc.Descendants().Where(e => (string?)e.Attribute(x + "Name") == name));
+            Assert.Equal("{DynamicResource TextBrush}", (string?)check.Attribute("Foreground"));
+            var label = Assert.Single(check.Elements().Where(e => e.Name.LocalName == "TextBlock"));
+            Assert.Equal("{DynamicResource TextBrush}", (string?)label.Attribute("Foreground"));
+        }
+        var header = Assert.Single(doc.Descendants().Where(e => (string?)e.Attribute(x + "Key") == "GameWrapHeader"));
+        var text = Assert.Single(header.Elements());
+        Assert.Equal("Wrap", (string?)text.Attribute("TextWrapping"));
+        Assert.Equal("154", (string?)text.Attribute("MaxWidth"));
+        Assert.Equal(6, doc.Descendants().Count(e => (string?)e.Attribute("HeaderTemplate") == "{StaticResource GameWrapHeader}"));
+    }
+
     [Theory]
     [InlineData(true, true, true, true, true, false, true)]
     [InlineData(false, true, true, true, true, false, false)]
