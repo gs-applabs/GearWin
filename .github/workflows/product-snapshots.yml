@@ -186,6 +186,32 @@ jobs:
                   }
                   finally { timeline.Close(); }
               }
+              static void CaptureGameOverlay(string output,int theme)
+              {
+                  var widget=new DesktopWidgetWindow();
+                  try
+                  {
+                      // Isolated CI process, never Show or start an ETW session.
+                      ((FrameworkElement)widget.FindName("RowFps")).Visibility=Visibility.Visible;
+                      var label=(System.Windows.Controls.TextBlock)widget.FindName("TxtGameName");
+                      label.Visibility=Visibility.Visible;label.Text="CI FIXTURE — NOT A MEASUREMENT";
+                      ((System.Windows.Controls.TextBlock)widget.FindName("TxtFps")).Text="60";
+                      var root=(FrameworkElement)widget.Content;
+                      var method=typeof(DesktopWidgetWindow).GetMethod("RenderPresentTiming",System.Reflection.BindingFlags.NonPublic|System.Reflection.BindingFlags.Instance)!;
+                      void Shot(string state,GamePresentWindow.Observation? observation)
+                      {
+                          method.Invoke(widget,new object?[]{observation});
+                          root.Measure(new Size(230,double.PositiveInfinity));
+                          root.Arrange(new Rect(0,0,230,Math.Max(200,root.DesiredSize.Height)));
+                          root.UpdateLayout();
+                          SaveDeck(root,Path.Combine(output,$"{theme}-game-overlay-{state}.png"));
+                      }
+                      Shot("fixture",new GamePresentWindow.Observation(60,59,16.7,21.5,35.0));
+                      ((System.Windows.Controls.TextBlock)widget.FindName("TxtFps")).Text="—";
+                      Shot("unknown",null);
+                  }
+                  finally { widget.Close(); }
+              }
               [Fact]
               public void CaptureAllMainPages()
               {
@@ -209,6 +235,7 @@ jobs:
                               CaptureUpdater(window,output,theme);
                               CaptureBenchmarks(window,output,theme);
                               CaptureIncidentTimeline(output,theme);
+                              CaptureGameOverlay(output,theme);
                               foreach(var tag in new[]{"Home","Bloatware","Health","Network","GamesMedia","Tweaks","System"})
                               {
                                   int count=TabLayout.SubPages(tag)?.Count ?? 1;
@@ -265,6 +292,9 @@ jobs:
           foreach ($theme in @(0,1)) {
             if (!(Test-Path (Join-Path $src "$theme-incident-fixture.png"))) { throw "Missing incident chart: $theme" }
           }
+          foreach ($theme in @(0,1)) { foreach ($state in @('fixture','unknown')) {
+            if (!(Test-Path (Join-Path $src "$theme-game-overlay-$state.png"))) { throw "Missing game overlay: $theme/$state" }
+          } }
           Add-Type -AssemblyName System.Drawing
           foreach ($file in $files) {
             $image = [Drawing.Image]::FromFile($file.FullName)

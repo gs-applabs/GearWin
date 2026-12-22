@@ -380,6 +380,7 @@ namespace OptimizerWpf.Views
 
         private bool _gpuActive;
         private GpuBufferBenchmark.Result? _gpuCurrent, _gpuPrevious;
+        private readonly GpuBenchmarkSessionHistory _gpuHistory = new();
         private bool _frameActive;
         private FrameCadenceProbe.Result? _frameCurrent, _framePrevious;
 
@@ -606,6 +607,7 @@ namespace OptimizerWpf.Views
                     () => System.Threading.Tasks.Task.Run(GpuAdapterService.ReadBenchmarkAdapters, work.Token), ct: work.Token);
                 work.Token.ThrowIfCancellationRequested();
                 if (!IsLoaded || !IsVisible) return;
+                _gpuHistory.Retain(adapters);
                 CmbGpuAdapter.ItemsSource = adapters;
                 CmbGpuAdapter.SelectedIndex = adapters.Count == 1 ? 0 : -1;
                 TxtGpuBenchmark.Text = adapters.Count == 0 ? LanguageService.T("GpuBench_AdapterRequired")
@@ -627,7 +629,6 @@ namespace OptimizerWpf.Views
                 !Equals(CmbGpuAdapter.SelectedItem, selected)) return;
             using var work = new System.Threading.CancellationTokenSource();
             _cpuWork = work;
-            var prior = _gpuCurrent;
             _gpuCurrent = _gpuPrevious = null;
             SetGpuBusy(true);
             BarGpuBenchmark.Value = 0;
@@ -645,6 +646,7 @@ namespace OptimizerWpf.Views
                 work.Token.ThrowIfCancellationRequested();
                 if (!IsLoaded || !IsVisible) { activity.EndKey("Err_Cancelled"); return; }
                 _gpuCurrent = result;
+                var prior = _gpuHistory.Record(result);
                 var delta = GpuBufferBenchmark.Compare(prior, result);
                 _gpuPrevious = delta.HasValue ? prior : null;
                 BarGpuBenchmark.Value = GpuBufferBenchmark.Blocks;
@@ -815,6 +817,9 @@ namespace OptimizerWpf.Views
             try
             {
                 var result = await SystemService.RunBenchmarkAsync(drive, progress, work.Token);
+                work.Token.ThrowIfCancellationRequested();
+                if (!IsLoaded || !Equals(CmbBenchmarkDrive.SelectedItem, drive))
+                { busy.EndKey("Err_Cancelled"); return; }
                 if (result.Error != null)
                 {
                     TxtBenchmarkPhase.Text = LanguageService.T("Err_Disk");
@@ -822,17 +827,19 @@ namespace OptimizerWpf.Views
                     if (IsLoaded) ThemedMessageBox.Show(result.Error, LanguageService.T("Sys_ErrorTitle"), MessageBoxButton.OK, MessageBoxImage.Warning);
                     return;
                 }
-                TxtBenchWrite.Text = $"{result.WriteMbps} MiB/s";
-                TxtBenchRead.Text = $"{result.ReadMbps} MiB/s";
-                BarBenchmark.Value = 100;
                 var history = await System.Threading.Tasks.Task.Run(() =>
                     BenchmarkHistoryService.Record(result, work.Token), work.Token);
                 var previous = history.Previous;
                 if (!history.Saved && BenchmarkComparison.Compare(_previousBenchmark, result) != null)
                     previous = _previousBenchmark;
                 work.Token.ThrowIfCancellationRequested();
+                if (!IsLoaded || !Equals(CmbBenchmarkDrive.SelectedItem, drive))
+                { busy.EndKey("Err_Cancelled"); return; }
                 var delta = BenchmarkComparison.Compare(previous, result);
                 _benchmarkReport = BenchmarkReport.Create(result, previous, history.Saved);
+                TxtBenchWrite.Text = $"{result.WriteMbps} MiB/s";
+                TxtBenchRead.Text = $"{result.ReadMbps} MiB/s";
+                BarBenchmark.Value = 100;
                 if (BenchmarkComparison.IsComparable(result)) _previousBenchmark = result;
                 if (delta != null && previous != null && IsLoaded)
                 {
@@ -947,7 +954,13 @@ namespace OptimizerWpf.Views
             {
                 _benchmarkReport = null;
                 BtnExportBenchmark.IsEnabled = false;
+                _benchmarkWork?.Cancel();
                 _benchmarkExport?.Cancel();
+                ClearBenchmarkVisual(DiskBenchmarkVisual);
+                TxtBenchWrite.Text = TxtBenchRead.Text = "—";
+                TxtBenchmarkPhase.Text = TxtBenchmarkBytes.Text = "";
+                BarBenchmark.IsIndeterminate = false;
+                BarBenchmark.Value = 0;
             };
             CmbGpuAdapter.SelectionChanged += (_, _) =>
             {
