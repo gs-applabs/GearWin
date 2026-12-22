@@ -161,6 +161,28 @@
 
             <ScrollViewer Grid.Row="1" VerticalScrollBarVisibility="Auto">
                 <StackPanel>
+                    <Border x:Name="MaintenanceSequencePanel" Style="{StaticResource CardStyle}" Visibility="Collapsed" Margin="0,0,0,12" Padding="16">
+                        <StackPanel>
+                            <TextBlock Text="{tr:Tr Plan_StageReceipt}" FontSize="16" FontWeight="SemiBold" Foreground="{DynamicResource CardTitleTextBrush}" TextWrapping="Wrap"/>
+                            <TextBlock Text="{tr:Tr Plan_Sequence}" Style="{StaticResource SubTextStyle}" TextWrapping="Wrap" Margin="0,4,0,8"/>
+                            <ItemsControl x:Name="ListMaintenanceStages">
+                                <ItemsControl.ItemTemplate>
+                                    <DataTemplate>
+                                        <Grid Margin="0,4,0,5">
+                                            <Grid.ColumnDefinitions><ColumnDefinition Width="Auto"/><ColumnDefinition Width="*"/></Grid.ColumnDefinitions>
+                                            <Border Width="30" Height="30" CornerRadius="15" Background="{DynamicResource MainBgBrush}" BorderBrush="{DynamicResource CardBorderBrush}" BorderThickness="1" VerticalAlignment="Top">
+                                                <TextBlock Text="{Binding Number}" FontWeight="Bold" Foreground="{DynamicResource TextBrush}" HorizontalAlignment="Center" VerticalAlignment="Center"/>
+                                            </Border>
+                                            <StackPanel Grid.Column="1" Margin="10,0,0,0">
+                                                <TextBlock Text="{Binding Label}" Foreground="{DynamicResource TextBrush}" FontWeight="SemiBold" TextWrapping="Wrap"/>
+                                                <TextBlock Text="{Binding Status}" Style="{StaticResource SubTextStyle}" TextWrapping="Wrap" AutomationProperties.LiveSetting="Polite"/>
+                                            </StackPanel>
+                                        </Grid>
+                                    </DataTemplate>
+                                </ItemsControl.ItemTemplate>
+                            </ItemsControl>
+                        </StackPanel>
+                    </Border>
                     <Border x:Name="CleanupReceiptPanel" Style="{StaticResource CardStyle}" Visibility="Collapsed" BorderThickness="2" Margin="0,0,0,12" Padding="16">
                         <StackPanel>
                             <Grid Margin="0,0,0,12">

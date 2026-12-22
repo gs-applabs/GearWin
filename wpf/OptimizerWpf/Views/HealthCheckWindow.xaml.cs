@@ -135,6 +135,7 @@ namespace OptimizerWpf.Views
         {
             if (_scanning || _applying || _cancelled) return;
             _hasCompleteScan = false;
+            RenderMaintenanceSequence(null);
             _cleanupReceipt = null;
             CleanupReceiptPanel.Visibility = Visibility.Collapsed;
             ResultReviewBody.Visibility = Visibility.Visible;
@@ -660,6 +661,18 @@ namespace OptimizerWpf.Views
 
         private async void BtnRescanResult_Click(object sender, RoutedEventArgs e) => await RunScanAsync();
 
+        private void RenderMaintenanceSequence(MaintenanceStageReceipt? receipt)
+        {
+            var rows = receipt?.Snapshot();
+            ListMaintenanceStages.ItemsSource = rows?.Select((row, i) => new
+            {
+                Number = i + 1,
+                Label = LanguageService.T(MaintenanceStageReceipt.StageKey(row.Stage)),
+                Status = LanguageService.T(MaintenanceStageReceipt.StateKey(row.State))
+            }).ToArray();
+            MaintenanceSequencePanel.Visibility = rows is { Count: > 0 } ? Visibility.Visible : Visibility.Collapsed;
+        }
+
         private async void BtnOptimizeNow_Click(object sender, RoutedEventArgs e)
         {
             if (_applying || _scanning || _cancelled || !CanOptimize) return;
@@ -695,13 +708,7 @@ namespace OptimizerWpf.Views
             var plan = proposal.Select(accepted);
             if (plan.Stages.Count == 0) { TxtOptimizeResult.Text = LanguageService.T("Health_ToolCancelled"); return; }
             var sequence = string.Join(Environment.NewLine, plan.Stages.Select((stage, index) =>
-                $"{index + 1}. " + LanguageService.T(stage switch
-                {
-                    HealthMaintenanceStage.Cleanup => "Core_Cleanup",
-                    HealthMaintenanceStage.CleanupReadback => "Core_CleanupScan",
-                    HealthMaintenanceStage.Memory => "Sys_RamTitle",
-                    _ => "Plan_FinalReadback"
-                })));
+                $"{index + 1}. " + LanguageService.T(MaintenanceStageReceipt.StageKey(stage))));
             if (ThemedMessageBox.Show(LanguageService.T("Plan_Sequence") + "\n\n" + sequence + "\n\n" +
                     LanguageService.T("DryRun_Footer"), LanguageService.T("DryRun_Title"), MessageBoxButton.YesNo,
                     MessageBoxImage.Question) != MessageBoxResult.Yes) return;
@@ -715,7 +722,14 @@ namespace OptimizerWpf.Views
             bool cleanupInFlight = false;
             var summary = new List<string>();
 
+            var stageReceipt = new MaintenanceStageReceipt(plan.Stages);
+            void StartApprovedStage(HealthMaintenanceStage stage)
+            { stageReceipt.Start(stage); RenderMaintenanceSequence(stageReceipt); }
+            void FinishApprovedStage(bool returned = true)
+            { stageReceipt.Finish(returned); RenderMaintenanceSequence(stageReceipt); }
+
             _applying = true;
+            RenderMaintenanceSequence(stageReceipt);
             _cleanupReceipt = null;
             CleanupReceiptPanel.Visibility = Visibility.Collapsed;
             ListResultCards.IsEnabled = false;
@@ -731,21 +745,28 @@ namespace OptimizerWpf.Views
                 // Preserve the existing deletion policy and the confirmation boundary.
                 if (files)
                 {
+                    StartApprovedStage(HealthMaintenanceStage.Cleanup);
                     cleanupInFlight = true;
                     confirmed = await SystemMaintenanceService.CleanReviewedSelectionAsync(plan.Categories);
                     cleanupInFlight = false;
+                    FinishApprovedStage();
                     summary.Add(string.Format(LanguageService.T("Health_LogicalRemoved"), LanguageService.T("Core_Cleanup"), QuickCleanService.FormatSize(confirmed.Value)));
+                    StartApprovedStage(HealthMaintenanceStage.CleanupReadback);
                     TxtOptimizeResult.Text = LanguageService.T("Core_CleanupScan");
                     await ScanSpaceAsync();
                     remaining = BuildCleanupReview(_spaceItems, space, browser, _cleanupInventoryComplete).Selected;
                     if (!remaining.HasValue)
                         throw new InvalidOperationException(LanguageService.T("Check_CleanupInventoryIncomplete").Trim());
+                    FinishApprovedStage();
                 }
                 if (memory)
                 {
+                    StartApprovedStage(HealthMaintenanceStage.Memory);
                     TxtOptimizeResult.Text = LanguageService.T("Sys_RamTitle");
                     summary.Add(MemoryCleanerService.Describe(await MemoryCleanerService.CleanAsync()));
+                    FinishApprovedStage();
                 }
+                StartApprovedStage(HealthMaintenanceStage.FinalReadback);
                 TxtOptimizeResult.Text = LanguageService.T("Home_HealthScore");
                 _memory = await Task.Run(MemoryCleanerService.Snapshot);
                 _scoreResult = await HealthScoreService.ComputeAsync(fresh: true);
@@ -757,11 +778,13 @@ namespace OptimizerWpf.Views
                 foreach (var card in _results) card.IsSelected = false;
                 TxtOptimizeResult.Text = summary.Count > 0 ? string.Join("  •  ", summary) : LanguageService.T("HealthCheck_NothingSelected");
                 if (files) ShowCleanupReceipt(new(estimate, confirmed, remaining, true));
+                FinishApprovedStage(IsDiagnosticComplete);
                 busy.EndKey(IsDiagnosticComplete ? "Adv_Completed" : "Check_Incomplete");
                 BtnOptimizeNow.Content = LanguageService.T("HealthCheck_OptimizeNow");
             }
             catch (Exception ex)
             {
+                FinishApprovedStage(false);
                 if (cleanupInFlight && ex is PartialCleanupException p) confirmed = p.BytesRemoved;
                 if (confirmed.HasValue && !summary.Any() && files)
                     summary.Add(string.Format(LanguageService.T("Health_LogicalRemoved"), LanguageService.T("Core_Cleanup"), QuickCleanService.FormatSize(confirmed.Value)));

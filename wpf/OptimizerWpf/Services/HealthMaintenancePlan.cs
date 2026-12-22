@@ -9,6 +9,44 @@ namespace OptimizerWpf.Services;
 // It cannot schedule or perform work; the current providers remain the owners.
 internal enum HealthMaintenanceOperation { Space, Browser, Memory }
 internal enum HealthMaintenanceStage { Cleanup, CleanupReadback, Memory, FinalReadback }
+internal enum MaintenanceStageState { NotStarted, Running, Returned, Unconfirmed }
+
+// Presentation-only receipt. A returned stage is not proof of improvement.
+internal sealed class MaintenanceStageReceipt
+{
+    internal sealed record Row(HealthMaintenanceStage Stage, MaintenanceStageState State);
+    private readonly List<Row> _rows;
+    internal MaintenanceStageReceipt(IReadOnlyList<HealthMaintenanceStage> stages) =>
+        _rows = stages.Select(stage => new Row(stage, MaintenanceStageState.NotStarted)).ToList();
+    internal IReadOnlyList<Row> Snapshot() => _rows.ToArray();
+    internal void Start(HealthMaintenanceStage stage)
+    {
+        int i = _rows.FindIndex(row => row.State == MaintenanceStageState.NotStarted);
+        if (i < 0 || _rows[i].Stage != stage || _rows.Take(i).Any(row => row.State != MaintenanceStageState.Returned))
+            throw new InvalidOperationException("Maintenance stage does not match the approved order.");
+        _rows[i] = _rows[i] with { State = MaintenanceStageState.Running };
+    }
+    internal void Finish(bool confirmedReturn)
+    {
+        int i = _rows.FindIndex(row => row.State == MaintenanceStageState.Running);
+        if (i >= 0) _rows[i] = _rows[i] with
+        { State = confirmedReturn ? MaintenanceStageState.Returned : MaintenanceStageState.Unconfirmed };
+    }
+    internal static string StageKey(HealthMaintenanceStage stage) => stage switch
+    {
+        HealthMaintenanceStage.Cleanup => "Core_Cleanup",
+        HealthMaintenanceStage.CleanupReadback => "Core_CleanupScan",
+        HealthMaintenanceStage.Memory => "Sys_RamTitle",
+        _ => "Plan_FinalReadback"
+    };
+    internal static string StateKey(MaintenanceStageState state) => state switch
+    {
+        MaintenanceStageState.Running => "HealthCheck_Optimizing",
+        MaintenanceStageState.Returned => "Plan_StageReturned",
+        MaintenanceStageState.Unconfirmed => "Plan_StageUnconfirmed",
+        _ => "Mig_ResultNotStarted"
+    };
+}
 
 internal sealed class HealthMaintenancePlan
 {

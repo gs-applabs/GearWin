@@ -50,6 +50,22 @@ public sealed class HealthMaintenancePlanTests
     }
 
     [Fact]
+    public void ReceiptKeepsUnattemptedStagesSeparateFromUnconfirmedStage()
+    {
+        var approved = HealthMaintenancePlan.Build(Items(), true, false, true)
+            .Select(new[] { HealthMaintenanceOperation.Space, HealthMaintenanceOperation.Memory });
+        var receipt = new MaintenanceStageReceipt(approved.Stages);
+        Assert.Throws<InvalidOperationException>(() => receipt.Start(HealthMaintenanceStage.Memory));
+        receipt.Start(HealthMaintenanceStage.Cleanup);
+        receipt.Finish(true);
+        receipt.Start(HealthMaintenanceStage.CleanupReadback);
+        receipt.Finish(false);
+        Assert.Equal(new[] { MaintenanceStageState.Returned, MaintenanceStageState.Unconfirmed,
+            MaintenanceStageState.NotStarted, MaintenanceStageState.NotStarted }, receipt.Snapshot().Select(r => r.State));
+        Assert.Throws<InvalidOperationException>(() => receipt.Start(HealthMaintenanceStage.Memory));
+    }
+
+    [Fact]
     public void MemoryOnlyDoesNotRequireOrAdmitFileCleanup()
     {
         var plan = HealthMaintenancePlan.Build(Array.Empty<QuickCleanItem>(), false, false, true)

@@ -26,6 +26,27 @@ internal static class HealthMaintenancePlanCatalog
             catalog.Add("Plan_MemoryRisk", memory);
             catalog.Add("Plan_Sequence", sequence);
             catalog.Add("Plan_FinalReadback", readback);
+            string[] stage = language switch
+            {
+                "el" => new[] { "Στάδια εγκεκριμένης συντήρησης", "Η ενέργεια επέστρεψε αποτέλεσμα (όχι εγγύηση βελτίωσης)", "Το αποτέλεσμα δεν επιβεβαιώθηκε" },
+                "en" => new[] { "Approved maintenance stages", "Operation returned a result (not proof of improvement)", "Outcome not confirmed" },
+                "de" => new[] { "Genehmigte Wartungsschritte", "Vorgang lieferte ein Ergebnis (kein Verbesserungsnachweis)", "Ergebnis nicht bestätigt" },
+                "fr" => new[] { "Étapes de maintenance approuvées", "Résultat renvoyé (pas de preuve d’amélioration)", "Résultat non confirmé" },
+                "es" => new[] { "Etapas de mantenimiento aprobadas", "La operación devolvió un resultado (no prueba una mejora)", "Resultado no confirmado" },
+                "it" => new[] { "Fasi di manutenzione approvate", "Operazione conclusa con risultato (non prova un miglioramento)", "Esito non confermato" },
+                "pt" => new[] { "Etapas de manutenção aprovadas", "A operação devolveu um resultado (não prova melhoria)", "Resultado não confirmado" },
+                "ru" => new[] { "Утверждённые этапы обслуживания", "Операция вернула результат (не доказательство улучшения)", "Результат не подтверждён" },
+                "tr" => new[] { "Onaylı bakım aşamaları", "İşlem sonuç döndürdü (iyileşme kanıtı değil)", "Sonuç doğrulanmadı" },
+                "zh" => new[] { "已批准的维护阶段", "操作返回结果（不代表性能改善）", "结果未确认" },
+                "ja" => new[] { "承認済みのメンテナンス段階", "処理結果あり（改善の証明ではない）", "結果未確認" },
+                "ko" => new[] { "승인된 유지 관리 단계", "작업이 결과를 반환함 (개선 증거 아님)", "결과 미확인" },
+                "ar" => new[] { "مراحل الصيانة المعتمدة", "أعادت العملية نتيجة (ليست دليلاً على التحسن)", "النتيجة غير مؤكدة" },
+                "hi" => new[] { "स्वीकृत रखरखाव चरण", "कार्रवाई का परिणाम मिला (सुधार का प्रमाण नहीं)", "परिणाम पुष्ट नहीं" },
+                _ => new[] { "Approved maintenance stages", "Operation returned a result (not proof of improvement)", "Outcome not confirmed" }
+            };
+            catalog.Add("Plan_StageReceipt", stage[0]);
+            catalog.Add("Plan_StageReturned", stage[1]);
+            catalog.Add("Plan_StageUnconfirmed", stage[2]);
         }
     }
 }
