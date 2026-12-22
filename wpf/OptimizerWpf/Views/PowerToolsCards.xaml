@@ -189,16 +189,16 @@
                             <TextBlock x:Name="TxtBenchmarkBytes" Style="{StaticResource SubTextStyle}" TextWrapping="Wrap" Margin="0,5,0,0"/>
                         </StackPanel>
                     </Border>
-                    <StackPanel Orientation="Horizontal">
-                        <StackPanel Margin="0,0,40,0">
+                    <WrapPanel>
+                        <StackPanel Margin="0,0,32,8">
                             <TextBlock Text="{tr:Tr System_Write}" Style="{StaticResource SubTextStyle}"/>
-                            <TextBlock x:Name="TxtBenchWrite" Text="-- MB/s" FontSize="22" FontWeight="Bold" Foreground="{DynamicResource TextBrush}"/>
+                            <TextBlock x:Name="TxtBenchWrite" Text="—" FontSize="22" FontWeight="Bold" Foreground="{DynamicResource TextBrush}"/>
                         </StackPanel>
                         <StackPanel>
                             <TextBlock Text="{tr:Tr System_Read}" Style="{StaticResource SubTextStyle}"/>
-                            <TextBlock x:Name="TxtBenchRead" Text="-- MB/s" FontSize="22" FontWeight="Bold" Foreground="{DynamicResource TextBrush}"/>
+                            <TextBlock x:Name="TxtBenchRead" Text="—" FontSize="22" FontWeight="Bold" Foreground="{DynamicResource TextBrush}"/>
                         </StackPanel>
-                    </StackPanel>
+                    </WrapPanel>
                 </StackPanel>
             </Border>
 
@@ -213,8 +213,11 @@
                     </WrapPanel>
                     <ProgressBar SnapsToDevicePixels="True" Background="{DynamicResource CardBorderBrush}" Foreground="{DynamicResource AccentBrush}" x:Name="BarCpuBenchmark" Minimum="0" Maximum="128" Height="9" Margin="0,6,0,6" AutomationProperties.Name="{tr:Tr CpuBench_Title}"/>
                     <TextBlock x:Name="TxtCpuBenchmark" Style="{StaticResource SubTextStyle}" TextWrapping="Wrap" AutomationProperties.LiveSetting="Polite"/>
-                    <Border Style="{StaticResource GearWinInsetPanelStyle}" BorderBrush="{DynamicResource CardBorderBrush}" BorderThickness="1" Padding="10" Margin="0,14,0,0">
-                        <StackPanel>
+                    <StackPanel x:Name="CpuBenchmarkVisual" Visibility="Collapsed" Margin="0,10,0,0"/>
+                </StackPanel>
+            </Border>
+            <Border Style="{StaticResource CardStyle}" Margin="0,16,0,0">
+                <StackPanel>
                             <TextBlock Text="{tr:Tr GpuBench_Title}" Style="{StaticResource CardTitleStyle}" TextWrapping="Wrap"/>
                             <TextBlock Text="{tr:Tr GpuBench_Description}" Style="{StaticResource SubTextStyle}" TextWrapping="Wrap" Margin="0,6,0,10"/>
                             <WrapPanel>
@@ -224,10 +227,11 @@
                             </WrapPanel>
                             <ProgressBar SnapsToDevicePixels="True" Background="{DynamicResource CardBorderBrush}" Foreground="{DynamicResource AccentBrush}" x:Name="BarGpuBenchmark" Minimum="0" Maximum="8" Height="9" Margin="0,6,0,6" AutomationProperties.Name="{tr:Tr GpuBench_Title}"/>
                             <TextBlock x:Name="TxtGpuBenchmark" Style="{StaticResource SubTextStyle}" TextWrapping="Wrap" AutomationProperties.LiveSetting="Polite"/>
-                        </StackPanel>
-                    </Border>
-                    <Border Style="{StaticResource GearWinInsetPanelStyle}" BorderBrush="{DynamicResource CardBorderBrush}" BorderThickness="1" Padding="10" Margin="0,14,0,0">
-                        <StackPanel>
+                    <StackPanel x:Name="GpuBenchmarkVisual" Visibility="Collapsed" Margin="0,10,0,0"/>
+                </StackPanel>
+            </Border>
+            <Border Style="{StaticResource CardStyle}" Margin="0,16,0,0">
+                <StackPanel>
                             <TextBlock Text="{tr:Tr FrameProbe_Title}" Style="{StaticResource CardTitleStyle}" TextWrapping="Wrap"/>
                             <TextBlock Text="{tr:Tr FrameProbe_Description}" Style="{StaticResource SubTextStyle}" TextWrapping="Wrap" Margin="0,6,0,10"/>
                             <WrapPanel>
@@ -236,8 +240,7 @@
                                 <Button views:HeaderGlyphIcon.ActionKind="Document" x:Name="BtnFrameExport" Content="{tr:Tr Drill_Export}" Style="{StaticResource FlatButtonStyle}" Margin="0,0,8,6" Padding="12,6" IsEnabled="False" Click="BtnFrameExport_Click"/>
                             </WrapPanel>
                             <TextBlock x:Name="TxtFrameProbe" Style="{StaticResource SubTextStyle}" TextWrapping="Wrap" AutomationProperties.LiveSetting="Polite"/>
-                        </StackPanel>
-                    </Border>
+                    <StackPanel x:Name="FrameBenchmarkVisual" Visibility="Collapsed" Margin="0,10,0,0"/>
                 </StackPanel>
             </Border>
     </StackPanel>

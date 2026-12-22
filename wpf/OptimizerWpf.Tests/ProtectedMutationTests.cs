@@ -234,6 +234,7 @@ public class ProtectedMutationTests
     [InlineData("netvsc_vfpp=True", false, false, false)]
     [InlineData("netvsc_vfpp=True", false, true, true)]
     [InlineData("netvsc_vfpp=True", true, false, true)]
+    [InlineData("netvsc_vfpp=True;ms_tcpip=True", false, false, true)]
     [InlineData("vms_pp=True", true, false, true)]
     [InlineData("vms_pp=True", false, true, true)]
     [InlineData("ms_tcpip=True", false, false, true)]

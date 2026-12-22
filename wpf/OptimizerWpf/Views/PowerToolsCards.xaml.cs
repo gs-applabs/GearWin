@@ -383,6 +383,59 @@ namespace OptimizerWpf.Views
         private bool _frameActive;
         private FrameCadenceProbe.Result? _frameCurrent, _framePrevious;
 
+
+        // Charts render only a completed observation. All bars share one linear
+        // zero-based scale and retain their actual numbers; they are not scores.
+        private static void ClearBenchmarkVisual(StackPanel panel)
+        {
+            panel.Children.Clear();
+            panel.Visibility = Visibility.Collapsed;
+        }
+
+        private static void ShowBenchmarkMetrics(StackPanel panel, params (string Value, string Unit)[] metrics)
+        {
+            ClearBenchmarkVisual(panel);
+            var row = new WrapPanel();
+            foreach (var metric in metrics)
+            {
+                var cell = new StackPanel { MinWidth = 100, Margin = new Thickness(0, 0, 20, 8) };
+                var value = new TextBlock { Text = metric.Value, FontSize = 22, FontWeight = FontWeights.Bold, TextWrapping = TextWrapping.Wrap };
+                value.SetResourceReference(TextBlock.ForegroundProperty, "TextBrush");
+                var label = new TextBlock { Text = metric.Unit };
+                label.SetResourceReference(FrameworkElement.StyleProperty, "SubTextStyle");
+                cell.Children.Add(value);
+                cell.Children.Add(label);
+                row.Children.Add(cell);
+            }
+            panel.Children.Add(row);
+            panel.Visibility = Visibility.Visible;
+        }
+
+        private static void AppendBenchmarkBars(StackPanel panel, string unit, params (string Label, double Value)[] samples)
+        {
+            var ratios = BenchmarkVisualScale.Normalize(samples.Select(s => s.Value).ToArray());
+            if (ratios == null) return;
+            var chart = new StackPanel { Margin = new Thickness(0, 6, 0, 0) };
+            for (int i = 0; i < samples.Length; i++)
+            {
+                var label = new TextBlock { Text = $"{samples[i].Label}  ·  {samples[i].Value:N2} {unit}", TextWrapping = TextWrapping.Wrap };
+                label.SetResourceReference(FrameworkElement.StyleProperty, "SubTextStyle");
+                chart.Children.Add(label);
+                var track = new Grid { Height = 8, Margin = new Thickness(0, 3, 0, 9), SnapsToDevicePixels = true };
+                track.SetResourceReference(Panel.BackgroundProperty, "CardBorderBrush");
+                track.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(ratios[i], GridUnitType.Star) });
+                track.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1 - ratios[i], GridUnitType.Star) });
+                var fill = new Border();
+                fill.SetResourceReference(Border.BackgroundProperty, "AccentBrush");
+                track.Children.Add(fill);
+                chart.Children.Add(track);
+            }
+            panel.Children.Add(chart);
+            panel.Visibility = Visibility.Visible;
+        }
+
+        private static string BenchmarkTimestamp(DateTimeOffset utc) => utc.ToLocalTime().ToString("G");
+
         private void RefreshFrameActions()
         {
             bool idle = _cpuWork == null && _benchmarkWork == null && _benchmarkExport == null;
@@ -422,6 +475,7 @@ namespace OptimizerWpf.Views
             _frameCurrent = _framePrevious = null;
             RefreshFrameActions();
             BtnCpuBenchmark.IsEnabled = BtnCpuExport.IsEnabled = BtnStartBenchmark.IsEnabled = BtnExportBenchmark.IsEnabled = false;
+            ClearBenchmarkVisual(FrameBenchmarkVisual);
             TxtFrameProbe.Text = LanguageService.T("Core_Benchmark");
             using var activity = StatusService.BeginKeyScope("FrameProbe_Title");
             try
@@ -470,6 +524,8 @@ namespace OptimizerWpf.Views
                 _framePrevious = delta.HasValue ? prior : null;
                 TxtFrameProbe.Text = string.Format(LanguageService.T("FrameProbe_Result"), result.Intervals,
                     result.ObservedMs / 1000, result.MedianMs, result.P95Ms, result.MaxMs, result.Context.RenderTier, result.Context.RenderMode);
+                if (result.Valid)
+                    AppendBenchmarkBars(FrameBenchmarkVisual, "ms", ("P50", result.MedianMs), ("P95", result.P95Ms), ("Max", result.MaxMs));
                 if (delta.HasValue)
                     TxtFrameProbe.Text += "\n" + string.Format(LanguageService.T("FrameProbe_Comparison"), delta.Value);
                 activity.EndKey("Sys_Completed");
@@ -547,6 +603,7 @@ namespace OptimizerWpf.Views
             _gpuCurrent = _gpuPrevious = null;
             SetGpuBusy(true);
             BarGpuBenchmark.Value = 0;
+            ClearBenchmarkVisual(GpuBenchmarkVisual);
             TxtGpuBenchmark.Text = LanguageService.T("Core_Benchmark");
             using var activity = StatusService.BeginKeyScope("GpuBench_Title");
             try
@@ -565,6 +622,14 @@ namespace OptimizerWpf.Views
                 BarGpuBenchmark.Value = GpuBufferBenchmark.Blocks;
                 TxtGpuBenchmark.Text = string.Format(LanguageService.T("GpuBench_Result"), result.Adapter.Description,
                     result.MiBps, result.Seconds, result.HighestC);
+                if (result.Valid)
+                {
+                    ShowBenchmarkMetrics(GpuBenchmarkVisual, (result.MiBps.ToString("N1"), "MiB/s"),
+                        (result.Seconds.ToString("N3"), "s"), (result.HighestC.ToString(), "max °C"));
+                    if (delta.HasValue && prior != null)
+                        AppendBenchmarkBars(GpuBenchmarkVisual, "MiB/s", (BenchmarkTimestamp(prior.CapturedAtUtc), prior.MiBps),
+                            (BenchmarkTimestamp(result.CapturedAtUtc), result.MiBps));
+                }
                 if (delta.HasValue)
                     TxtGpuBenchmark.Text += "\n" + $"{prior!.CapturedAtUtc.ToLocalTime():g}: {prior.MiBps:N1} → {result.MiBps:N1} MiB/s ({delta.Value:+0.0;-0.0;0.0}%)";
                 activity.EndKey("Sys_Completed");
@@ -614,6 +679,7 @@ namespace OptimizerWpf.Views
             BtnCpuBenchmark.IsEnabled = BtnCpuExport.IsEnabled = false;
             BtnCpuCancel.IsEnabled = true;
             BarCpuBenchmark.Value = 0;
+            ClearBenchmarkVisual(CpuBenchmarkVisual);
             TxtCpuBenchmark.Text = LanguageService.T("Core_Benchmark");
             using var activity = StatusService.BeginKeyScope("CpuBench_Title");
             try
@@ -636,6 +702,14 @@ namespace OptimizerWpf.Views
                 BarCpuBenchmark.Value = 128;
                 TxtCpuBenchmark.Text = $"{result.MiBps:N1} MiB/s · {result.Seconds:N3} s\n" +
                     string.Format(LanguageService.T("Benchmark_ThermalCoverage"), result.ThermalChecks, result.ThermalChecks, result.HighestC + " °C");
+                if (result.Valid)
+                {
+                    ShowBenchmarkMetrics(CpuBenchmarkVisual, (result.MiBps.ToString("N1"), "MiB/s"),
+                        (result.Seconds.ToString("N3"), "s"), (result.HighestC.ToString(), "max °C"));
+                    if (delta.HasValue && prior != null)
+                        AppendBenchmarkBars(CpuBenchmarkVisual, "MiB/s", (BenchmarkTimestamp(prior.CapturedAtUtc), prior.MiBps),
+                            (BenchmarkTimestamp(result.CapturedAtUtc), result.MiBps));
+                }
                 if (delta.HasValue)
                     TxtCpuBenchmark.Text += "\n" + $"{prior!.CapturedAtUtc.ToLocalTime():g}: {prior.MiBps:N1} → {result.MiBps:N1} MiB/s ({delta.Value:+0.0;-0.0;0.0}%)";
                 TxtCpuBenchmark.Text += "\n" + LanguageService.T(history.Saved ? "Benchmark_HistorySaved" : "Benchmark_HistoryUnavailable");
