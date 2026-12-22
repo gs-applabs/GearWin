@@ -268,6 +268,30 @@ jobs:
                       SaveDeck(panel,Path.Combine(output,$"{theme}-migration-evidence-{width}.png"));
                   }
               }
+              static void CaptureMaintenanceReceipt(string output,int theme)
+              {
+                  var window=new HealthCheckWindow(false);
+                  try
+                  {
+                      var receipt=new MaintenanceStageReceipt(new[]{HealthMaintenanceStage.Cleanup,HealthMaintenanceStage.CleanupReadback,
+                          HealthMaintenanceStage.Memory,HealthMaintenanceStage.FinalReadback});
+                      receipt.Start(HealthMaintenanceStage.Cleanup);receipt.Finish(true);
+                      receipt.Start(HealthMaintenanceStage.CleanupReadback);receipt.Finish(false);
+                      typeof(HealthCheckWindow).GetMethod("RenderMaintenanceSequence",System.Reflection.BindingFlags.NonPublic|System.Reflection.BindingFlags.Instance)!
+                          .Invoke(window,new object[]{receipt});
+                      var panel=(System.Windows.Controls.Border)window.FindName("MaintenanceSequencePanel");
+                      var stack=(System.Windows.Controls.StackPanel)panel.Child;
+                      stack.Children.Insert(0,new System.Windows.Controls.TextBlock{Text="CI FIXTURE — NO MAINTENANCE EXECUTED",TextWrapping=TextWrapping.Wrap});
+                      foreach(int width in new[]{820,440})
+                      {
+                          panel.Measure(new Size(width,double.PositiveInfinity));
+                          panel.Arrange(new Rect(0,0,width,panel.DesiredSize.Height));
+                          panel.UpdateLayout();
+                          SaveDeck(panel,Path.Combine(output,$"{theme}-maintenance-receipt-{width}.png"));
+                      }
+                  }
+                  finally { window.Close(); }
+              }
               [Fact]
               public void CaptureAllMainPages()
               {
@@ -294,6 +318,7 @@ jobs:
                               CaptureGameOverlay(output,theme);
                               CaptureStorageMap(output,theme);
                               CaptureMigrationEvidence(output,theme);
+                              CaptureMaintenanceReceipt(output,theme);
                               foreach(var tag in new[]{"Home","Bloatware","Health","Network","GamesMedia","Tweaks","System"})
                               {
                                   int count=TabLayout.SubPages(tag)?.Count ?? 1;
@@ -358,6 +383,9 @@ jobs:
           } }
           foreach ($theme in @(0,1)) { foreach ($width in @(820,440)) {
             if (!(Test-Path (Join-Path $src "$theme-migration-evidence-$width.png"))) { throw "Missing migration evidence: $theme/$width" }
+          } }
+          foreach ($theme in @(0,1)) { foreach ($width in @(820,440)) {
+            if (!(Test-Path (Join-Path $src "$theme-maintenance-receipt-$width.png"))) { throw "Missing maintenance receipt: $theme/$width" }
           } }
           Add-Type -AssemblyName System.Drawing
           foreach ($file in $files) {

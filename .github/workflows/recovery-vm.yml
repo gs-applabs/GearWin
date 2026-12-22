@@ -20,6 +20,20 @@ jobs:
       - run: python3 -m unittest discover -s tools/recovery/tests -v
       - name: Disposable loop devices only
         run: sudo env GITHUB_ACTIONS=true python3 tools/recovery/ci_loop_device_test.py
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: 11.0.x
+      - name: Linux read-only health diagnostics and portable core
+        run: |
+          dotnet test migration/GearWin.Migration.Tests -c Release --logger "console;verbosity=normal"
+          dotnet run --project migration/GearWin.Migration.Cli -c Release -- health > "$RUNNER_TEMP/linux-health.json"
+          python3 -c 'import json,sys; d=json.load(open(sys.argv[1])); assert d["schemaVersion"] == 1 and d["memory"]["totalBytes"] > 0 and d["uptimeSeconds"] >= 0 and d["loadAverage"] is not None' "$RUNNER_TEMP/linux-health.json"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: linux-health-${{ matrix.os }}
+          path: ${{ runner.temp }}/linux-health.json
+          if-no-files-found: error
+          retention-days: 30
   windows:
     strategy:
       fail-fast: false

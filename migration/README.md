@@ -20,6 +20,21 @@ dotnet run --project migration/GearWin.Migration.Cli -- plan migration/example-m
 
 `--verify` uses local package indexes for APT, Pacman, DNF/DNF5, Zypper, APK and XBPS. It reports an exact match with its version and architecture, an unconfirmed result, or an unsupported verifier. Flatpak checks installed applications and the selected origin, reported separately as `installedOnDestination`. Local indexes can be stale. Flatpak remote availability requires a separate check. Verification uses the existing local package data without downloading packages or executing installation previews.
 
+## Linux read-only health observation
+
+```sh
+dotnet run --project migration/GearWin.Migration.Cli -- health
+```
+
+This finite, unprivileged command samples `/proc/stat` twice, reads memory and swap from
+`/proc/meminfo`, load averages and uptime. It returns JSON with explicit nulls for
+missing or invalid observations. CPU non-idle excludes idle and iowait but includes
+steal; guest counters are not added again. Memory usage is based on MemAvailable,
+not MemFree. Procfs can expose host rather than cgroup/container limits. No health
+score, physical sensor, disk-health, GUI, package mutation or full Linux desktop
+support is claimed by this command. No persistent data or configuration is changed.
+See the [kernel procfs documentation](https://docs.kernel.org/filesystems/proc.html).
+
 ## Windows graphical planning
 
 In System & Tools → Tools below System Image Backup, export the installed-app inventory and the computer profile as JSON. Choose Create application plan, select the mapping manifest, source inventory and destination profile, then save the report. These use the same strict document contract and planner as the CLI. The report preserves unresolved/manual entries and inventory warnings; a bounded on-screen preview shows the first 200 entries and the complete report is saved as JSON. No command is executed. Windows GUI inventory supplements uninstall registrations with the shared current-user non-framework, non-resource packaged-app scan (Store and non-Store family identity and version). This broader read-only scan is separate from removable Store app eligibility for the UWP manager. Other users, provisioning, optional package types and automatic portable discovery remain incomplete. The CLI registry inventory alone does not include this supplement. For Linux, export the profile/inventory with the CLI. The Windows planning card also offers an explicit local installed-package check: it uses the current PC profile rather than importing a remote target, queries WinGet inventory once without accepting new source agreements, and matches exact IDs and explicit sources. It reports installed/not confirmed/unsupported separately, without checking remote package availability, compatibility or running installation commands. Windows CLI live WinGet verification remains unsupported; Linux metadata verification remains a destination CLI operation.

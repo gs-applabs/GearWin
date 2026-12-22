@@ -33,6 +33,8 @@ bash /tmp/dotnet-install.sh --channel 11.0 --install-dir /opt/dotnet >/dev/null
 export PATH="/opt/dotnet:$PATH"
 dotnet --version
 dotnet run --project migration/GearWin.Migration.Cli -c Release -- inspect | tee /tmp/inspect.json
+dotnet run --project migration/GearWin.Migration.Cli -c Release -- health > /tmp/health.json
+python3 -c 'import json; d=json.load(open("/tmp/health.json")); assert d["schemaVersion"] == 1 and d["memory"]["totalBytes"] > 0 and d["uptimeSeconds"] >= 0 and d["loadAverage"] is not None'
 # Headless containers have no desktop apps: add one known .desktop entry and require the inventory to find exactly it.
 mkdir -p /usr/share/applications
 printf '%s
