@@ -118,7 +118,10 @@ namespace OptimizerWpf.Views
             TxtCaption.Foreground = hc ? SystemColors.WindowTextBrush : Brushes.White;
             OrbitTicks.Visibility = !hc && _design == UpdateDeckDesign.Orbit ? Visibility.Visible : Visibility.Collapsed;
             PrecisionBezel.Visibility = hc ? Visibility.Collapsed : Visibility.Visible;
-            PrecisionBezel.Opacity = fluent ? 0.90 : 1;
+            PrecisionBezel.Opacity = fluent ? 0.96 : 1;
+            StatusLed.Visibility = hc ? Visibility.Collapsed : Visibility.Visible;
+            StatusLed.Opacity = _busy ? 1 : 0.45;
+            PerimeterLed.Opacity = _busy ? 1 : 0.8;
             Track.Opacity = hc ? 1 : 0.55;
             Track.StrokeThickness = _design == UpdateDeckDesign.Orbit ? 3 : 2;
             Sheen.Visibility = hc ? Visibility.Collapsed : Visibility.Visible;
@@ -143,6 +146,8 @@ namespace OptimizerWpf.Views
             _busy = busy;
             RefreshOutcome();
             ProgressArc.Visibility = busy ? Visibility.Visible : Visibility.Collapsed;
+            StatusLed.Opacity = busy ? 1 : 0.45;
+            PerimeterLed.Opacity = busy ? 1 : 0.8;
             System.Windows.Automation.AutomationProperties.SetName(CircularAction, caption);
             CircularAction.ToolTip = caption;
             RefreshEnabled();

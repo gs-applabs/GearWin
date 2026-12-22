@@ -325,8 +325,8 @@
                         <CheckBox x:Name="ChkFavoriteGames" Foreground="{DynamicResource TextBrush}" AutomationProperties.Name="{tr:Tr Home_Pinned}" Click="FavoriteFilter_Click" Margin="0,0,12,0">
                             <TextBlock Text="{tr:Tr Home_Pinned}" Foreground="{DynamicResource TextBrush}" TextWrapping="Wrap"/>
                         </CheckBox>
-                        <CheckBox x:Name="ChkGameGrid" Foreground="{DynamicResource TextBrush}" AutomationProperties.Name="{tr:Tr Games_GridView}" Click="GameGrid_Click" Margin="0,0,12,6">
-                            <TextBlock Text="{tr:Tr Games_GridView}" Foreground="{DynamicResource TextBrush}" TextWrapping="Wrap"/>
+                        <CheckBox x:Name="ChkGameGrid" MinHeight="32" MinWidth="128" Foreground="{DynamicResource TextBrush}" AutomationProperties.Name="{tr:Tr Games_GridView}" Click="GameGrid_Click" Margin="0,0,12,6">
+                            <TextBlock Text="{tr:Tr Games_GridView}" Foreground="{DynamicResource TextBrush}" TextWrapping="NoWrap"/>
                         </CheckBox>
                         <CheckBox x:Name="ChkPendingGames" Foreground="{DynamicResource TextBrush}" AutomationProperties.Name="{tr:Tr Visual_GameOnlyUpdates}" Click="FavoriteFilter_Click" Margin="0,0,12,6">
                             <TextBlock Text="{tr:Tr Visual_GameOnlyUpdates}" Foreground="{DynamicResource TextBrush}" TextWrapping="Wrap"/>

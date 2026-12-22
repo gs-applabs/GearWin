@@ -18,30 +18,86 @@
             <Ellipse x:Name="OrbitHalo" Width="184" Height="184" Stroke="{DynamicResource AccentBrush}" StrokeThickness="1.5" Opacity="0" IsHitTestVisible="False" RenderTransformOrigin="0.5,0.5">
                 <Ellipse.RenderTransform><ScaleTransform x:Name="HaloScale" ScaleX="0.86" ScaleY="0.86"/></Ellipse.RenderTransform>
             </Ellipse>
-            <!-- Static multi-layer vector bezel, no bitmap blur or new animation clocks. -->
+            <!-- Approved premium machined rim: metallic bevel, engraved ticks,
+                 recessed LED track and single continuous face. Static vectors only. -->
             <Grid x:Name="PrecisionBezel" Width="182" Height="182" IsHitTestVisible="False">
-                <Ellipse Width="182" Height="182" StrokeThickness="1" Stroke="#FF104D39">
-                    <Ellipse.Fill><LinearGradientBrush StartPoint="0,0" EndPoint="1,1">
-                        <GradientStop Color="#FF9AF3BC" Offset="0"/><GradientStop Color="#FF104D39" Offset="0.35"/>
-                        <GradientStop Color="#FF101B29" Offset="0.68"/><GradientStop Color="#FF25B66B" Offset="1"/>
+                <Ellipse Width="182" Height="182" Stroke="#FF516477" StrokeThickness="1">
+                    <Ellipse.Fill><LinearGradientBrush StartPoint="0,0" EndPoint="0.85,1">
+                        <GradientStop Color="#FFD2E0EB" Offset="0"/><GradientStop Color="#FF788C9E" Offset="0.18"/>
+                        <GradientStop Color="#FF283A4C" Offset="0.35"/><GradientStop Color="#FF101923" Offset="0.62"/>
+                        <GradientStop Color="#FF556A7E" Offset="0.85"/><GradientStop Color="#FFA5B6C8" Offset="1"/>
                     </LinearGradientBrush></Ellipse.Fill>
                 </Ellipse>
-                <Ellipse Width="174" Height="174" StrokeThickness="5">
-                    <Ellipse.Stroke><LinearGradientBrush StartPoint="0,0" EndPoint="1,1">
-                        <GradientStop Color="#FFCEFDE0" Offset="0"/><GradientStop Color="#FF25B66B" Offset="0.40"/>
-                        <GradientStop Color="#FF104D39" Offset="0.68"/><GradientStop Color="#FF9AF3BC" Offset="1"/>
-                    </LinearGradientBrush></Ellipse.Stroke>
+                <Ellipse Width="176" Height="176" Fill="#FF121E2B" Stroke="#FF101720" StrokeThickness="1.5"/>
+                <Ellipse Width="172" Height="172">
+                    <Ellipse.Fill><LinearGradientBrush StartPoint="0,0" EndPoint="1,1">
+                        <GradientStop Color="#FFB0FFDC" Offset="0"/><GradientStop Color="#FF159B65" Offset="0.2"/>
+                        <GradientStop Color="#FF0A402D" Offset="0.45"/><GradientStop Color="#FF0D1924" Offset="0.7"/>
+                        <GradientStop Color="#FF48EFA2" Offset="1"/>
+                    </LinearGradientBrush></Ellipse.Fill>
                 </Ellipse>
-                <Ellipse Width="165" Height="165" Stroke="#FF9AF3BC" StrokeThickness="1" Opacity="0.85"/>
+                <Canvas x:Name="EngravedRimTicks" Width="182" Height="182">
+                    <Line X1="91" Y1="2" X2="91" Y2="6.5" Stroke="#FFCEDDEB" StrokeThickness="1.2" Opacity="0.9"><Line.RenderTransform><RotateTransform Angle="0" CenterX="91" CenterY="91"/></Line.RenderTransform></Line>
+                    <Line X1="91" Y1="4" X2="91" Y2="6.5" Stroke="#FF8094A8" StrokeThickness="0.65" Opacity="0.55"><Line.RenderTransform><RotateTransform Angle="7.5" CenterX="91" CenterY="91"/></Line.RenderTransform></Line>
+                    <Line X1="91" Y1="4" X2="91" Y2="6.5" Stroke="#FF8094A8" StrokeThickness="0.65" Opacity="0.55"><Line.RenderTransform><RotateTransform Angle="15" CenterX="91" CenterY="91"/></Line.RenderTransform></Line>
+                    <Line X1="91" Y1="4" X2="91" Y2="6.5" Stroke="#FF8094A8" StrokeThickness="0.65" Opacity="0.55"><Line.RenderTransform><RotateTransform Angle="22.5" CenterX="91" CenterY="91"/></Line.RenderTransform></Line>
+                    <Line X1="91" Y1="2" X2="91" Y2="6.5" Stroke="#FFCEDDEB" StrokeThickness="1.2" Opacity="0.9"><Line.RenderTransform><RotateTransform Angle="30" CenterX="91" CenterY="91"/></Line.RenderTransform></Line>
+                    <Line X1="91" Y1="4" X2="91" Y2="6.5" Stroke="#FF8094A8" StrokeThickness="0.65" Opacity="0.55"><Line.RenderTransform><RotateTransform Angle="37.5" CenterX="91" CenterY="91"/></Line.RenderTransform></Line>
+                    <Line X1="91" Y1="4" X2="91" Y2="6.5" Stroke="#FF8094A8" StrokeThickness="0.65" Opacity="0.55"><Line.RenderTransform><RotateTransform Angle="45" CenterX="91" CenterY="91"/></Line.RenderTransform></Line>
+                    <Line X1="91" Y1="4" X2="91" Y2="6.5" Stroke="#FF8094A8" StrokeThickness="0.65" Opacity="0.55"><Line.RenderTransform><RotateTransform Angle="52.5" CenterX="91" CenterY="91"/></Line.RenderTransform></Line>
+                    <Line X1="91" Y1="2" X2="91" Y2="6.5" Stroke="#FFCEDDEB" StrokeThickness="1.2" Opacity="0.9"><Line.RenderTransform><RotateTransform Angle="60" CenterX="91" CenterY="91"/></Line.RenderTransform></Line>
+                    <Line X1="91" Y1="4" X2="91" Y2="6.5" Stroke="#FF8094A8" StrokeThickness="0.65" Opacity="0.55"><Line.RenderTransform><RotateTransform Angle="67.5" CenterX="91" CenterY="91"/></Line.RenderTransform></Line>
+                    <Line X1="91" Y1="4" X2="91" Y2="6.5" Stroke="#FF8094A8" StrokeThickness="0.65" Opacity="0.55"><Line.RenderTransform><RotateTransform Angle="75" CenterX="91" CenterY="91"/></Line.RenderTransform></Line>
+                    <Line X1="91" Y1="4" X2="91" Y2="6.5" Stroke="#FF8094A8" StrokeThickness="0.65" Opacity="0.55"><Line.RenderTransform><RotateTransform Angle="82.5" CenterX="91" CenterY="91"/></Line.RenderTransform></Line>
+                    <Line X1="91" Y1="2" X2="91" Y2="6.5" Stroke="#FFCEDDEB" StrokeThickness="1.2" Opacity="0.9"><Line.RenderTransform><RotateTransform Angle="90" CenterX="91" CenterY="91"/></Line.RenderTransform></Line>
+                    <Line X1="91" Y1="4" X2="91" Y2="6.5" Stroke="#FF8094A8" StrokeThickness="0.65" Opacity="0.55"><Line.RenderTransform><RotateTransform Angle="97.5" CenterX="91" CenterY="91"/></Line.RenderTransform></Line>
+                    <Line X1="91" Y1="4" X2="91" Y2="6.5" Stroke="#FF8094A8" StrokeThickness="0.65" Opacity="0.55"><Line.RenderTransform><RotateTransform Angle="105" CenterX="91" CenterY="91"/></Line.RenderTransform></Line>
+                    <Line X1="91" Y1="4" X2="91" Y2="6.5" Stroke="#FF8094A8" StrokeThickness="0.65" Opacity="0.55"><Line.RenderTransform><RotateTransform Angle="112.5" CenterX="91" CenterY="91"/></Line.RenderTransform></Line>
+                    <Line X1="91" Y1="2" X2="91" Y2="6.5" Stroke="#FFCEDDEB" StrokeThickness="1.2" Opacity="0.9"><Line.RenderTransform><RotateTransform Angle="120" CenterX="91" CenterY="91"/></Line.RenderTransform></Line>
+                    <Line X1="91" Y1="4" X2="91" Y2="6.5" Stroke="#FF8094A8" StrokeThickness="0.65" Opacity="0.55"><Line.RenderTransform><RotateTransform Angle="127.5" CenterX="91" CenterY="91"/></Line.RenderTransform></Line>
+                    <Line X1="91" Y1="4" X2="91" Y2="6.5" Stroke="#FF8094A8" StrokeThickness="0.65" Opacity="0.55"><Line.RenderTransform><RotateTransform Angle="135" CenterX="91" CenterY="91"/></Line.RenderTransform></Line>
+                    <Line X1="91" Y1="4" X2="91" Y2="6.5" Stroke="#FF8094A8" StrokeThickness="0.65" Opacity="0.55"><Line.RenderTransform><RotateTransform Angle="142.5" CenterX="91" CenterY="91"/></Line.RenderTransform></Line>
+                    <Line X1="91" Y1="2" X2="91" Y2="6.5" Stroke="#FFCEDDEB" StrokeThickness="1.2" Opacity="0.9"><Line.RenderTransform><RotateTransform Angle="150" CenterX="91" CenterY="91"/></Line.RenderTransform></Line>
+                    <Line X1="91" Y1="4" X2="91" Y2="6.5" Stroke="#FF8094A8" StrokeThickness="0.65" Opacity="0.55"><Line.RenderTransform><RotateTransform Angle="157.5" CenterX="91" CenterY="91"/></Line.RenderTransform></Line>
+                    <Line X1="91" Y1="4" X2="91" Y2="6.5" Stroke="#FF8094A8" StrokeThickness="0.65" Opacity="0.55"><Line.RenderTransform><RotateTransform Angle="165" CenterX="91" CenterY="91"/></Line.RenderTransform></Line>
+                    <Line X1="91" Y1="4" X2="91" Y2="6.5" Stroke="#FF8094A8" StrokeThickness="0.65" Opacity="0.55"><Line.RenderTransform><RotateTransform Angle="172.5" CenterX="91" CenterY="91"/></Line.RenderTransform></Line>
+                    <Line X1="91" Y1="2" X2="91" Y2="6.5" Stroke="#FFCEDDEB" StrokeThickness="1.2" Opacity="0.9"><Line.RenderTransform><RotateTransform Angle="180" CenterX="91" CenterY="91"/></Line.RenderTransform></Line>
+                    <Line X1="91" Y1="4" X2="91" Y2="6.5" Stroke="#FF8094A8" StrokeThickness="0.65" Opacity="0.55"><Line.RenderTransform><RotateTransform Angle="187.5" CenterX="91" CenterY="91"/></Line.RenderTransform></Line>
+                    <Line X1="91" Y1="4" X2="91" Y2="6.5" Stroke="#FF8094A8" StrokeThickness="0.65" Opacity="0.55"><Line.RenderTransform><RotateTransform Angle="195" CenterX="91" CenterY="91"/></Line.RenderTransform></Line>
+                    <Line X1="91" Y1="4" X2="91" Y2="6.5" Stroke="#FF8094A8" StrokeThickness="0.65" Opacity="0.55"><Line.RenderTransform><RotateTransform Angle="202.5" CenterX="91" CenterY="91"/></Line.RenderTransform></Line>
+                    <Line X1="91" Y1="2" X2="91" Y2="6.5" Stroke="#FFCEDDEB" StrokeThickness="1.2" Opacity="0.9"><Line.RenderTransform><RotateTransform Angle="210" CenterX="91" CenterY="91"/></Line.RenderTransform></Line>
+                    <Line X1="91" Y1="4" X2="91" Y2="6.5" Stroke="#FF8094A8" StrokeThickness="0.65" Opacity="0.55"><Line.RenderTransform><RotateTransform Angle="217.5" CenterX="91" CenterY="91"/></Line.RenderTransform></Line>
+                    <Line X1="91" Y1="4" X2="91" Y2="6.5" Stroke="#FF8094A8" StrokeThickness="0.65" Opacity="0.55"><Line.RenderTransform><RotateTransform Angle="225" CenterX="91" CenterY="91"/></Line.RenderTransform></Line>
+                    <Line X1="91" Y1="4" X2="91" Y2="6.5" Stroke="#FF8094A8" StrokeThickness="0.65" Opacity="0.55"><Line.RenderTransform><RotateTransform Angle="232.5" CenterX="91" CenterY="91"/></Line.RenderTransform></Line>
+                    <Line X1="91" Y1="2" X2="91" Y2="6.5" Stroke="#FFCEDDEB" StrokeThickness="1.2" Opacity="0.9"><Line.RenderTransform><RotateTransform Angle="240" CenterX="91" CenterY="91"/></Line.RenderTransform></Line>
+                    <Line X1="91" Y1="4" X2="91" Y2="6.5" Stroke="#FF8094A8" StrokeThickness="0.65" Opacity="0.55"><Line.RenderTransform><RotateTransform Angle="247.5" CenterX="91" CenterY="91"/></Line.RenderTransform></Line>
+                    <Line X1="91" Y1="4" X2="91" Y2="6.5" Stroke="#FF8094A8" StrokeThickness="0.65" Opacity="0.55"><Line.RenderTransform><RotateTransform Angle="255" CenterX="91" CenterY="91"/></Line.RenderTransform></Line>
+                    <Line X1="91" Y1="4" X2="91" Y2="6.5" Stroke="#FF8094A8" StrokeThickness="0.65" Opacity="0.55"><Line.RenderTransform><RotateTransform Angle="262.5" CenterX="91" CenterY="91"/></Line.RenderTransform></Line>
+                    <Line X1="91" Y1="2" X2="91" Y2="6.5" Stroke="#FFCEDDEB" StrokeThickness="1.2" Opacity="0.9"><Line.RenderTransform><RotateTransform Angle="270" CenterX="91" CenterY="91"/></Line.RenderTransform></Line>
+                    <Line X1="91" Y1="4" X2="91" Y2="6.5" Stroke="#FF8094A8" StrokeThickness="0.65" Opacity="0.55"><Line.RenderTransform><RotateTransform Angle="277.5" CenterX="91" CenterY="91"/></Line.RenderTransform></Line>
+                    <Line X1="91" Y1="4" X2="91" Y2="6.5" Stroke="#FF8094A8" StrokeThickness="0.65" Opacity="0.55"><Line.RenderTransform><RotateTransform Angle="285" CenterX="91" CenterY="91"/></Line.RenderTransform></Line>
+                    <Line X1="91" Y1="4" X2="91" Y2="6.5" Stroke="#FF8094A8" StrokeThickness="0.65" Opacity="0.55"><Line.RenderTransform><RotateTransform Angle="292.5" CenterX="91" CenterY="91"/></Line.RenderTransform></Line>
+                    <Line X1="91" Y1="2" X2="91" Y2="6.5" Stroke="#FFCEDDEB" StrokeThickness="1.2" Opacity="0.9"><Line.RenderTransform><RotateTransform Angle="300" CenterX="91" CenterY="91"/></Line.RenderTransform></Line>
+                    <Line X1="91" Y1="4" X2="91" Y2="6.5" Stroke="#FF8094A8" StrokeThickness="0.65" Opacity="0.55"><Line.RenderTransform><RotateTransform Angle="307.5" CenterX="91" CenterY="91"/></Line.RenderTransform></Line>
+                    <Line X1="91" Y1="4" X2="91" Y2="6.5" Stroke="#FF8094A8" StrokeThickness="0.65" Opacity="0.55"><Line.RenderTransform><RotateTransform Angle="315" CenterX="91" CenterY="91"/></Line.RenderTransform></Line>
+                    <Line X1="91" Y1="4" X2="91" Y2="6.5" Stroke="#FF8094A8" StrokeThickness="0.65" Opacity="0.55"><Line.RenderTransform><RotateTransform Angle="322.5" CenterX="91" CenterY="91"/></Line.RenderTransform></Line>
+                    <Line X1="91" Y1="2" X2="91" Y2="6.5" Stroke="#FFCEDDEB" StrokeThickness="1.2" Opacity="0.9"><Line.RenderTransform><RotateTransform Angle="330" CenterX="91" CenterY="91"/></Line.RenderTransform></Line>
+                    <Line X1="91" Y1="4" X2="91" Y2="6.5" Stroke="#FF8094A8" StrokeThickness="0.65" Opacity="0.55"><Line.RenderTransform><RotateTransform Angle="337.5" CenterX="91" CenterY="91"/></Line.RenderTransform></Line>
+                    <Line X1="91" Y1="4" X2="91" Y2="6.5" Stroke="#FF8094A8" StrokeThickness="0.65" Opacity="0.55"><Line.RenderTransform><RotateTransform Angle="345" CenterX="91" CenterY="91"/></Line.RenderTransform></Line>
+                    <Line X1="91" Y1="4" X2="91" Y2="6.5" Stroke="#FF8094A8" StrokeThickness="0.65" Opacity="0.55"><Line.RenderTransform><RotateTransform Angle="352.5" CenterX="91" CenterY="91"/></Line.RenderTransform></Line>
+                </Canvas>
+                <Ellipse Width="164" Height="164" Fill="#FF09121D"/>
+                <Ellipse Width="164" Height="164" Stroke="#FF48EFA2" StrokeThickness="5" Opacity="0.15"/>
+                <Ellipse x:Name="PerimeterLed" Width="164" Height="164" Stroke="#FF48EFA2" StrokeThickness="2" Opacity="0.8"/>
             </Grid>
-            <Ellipse x:Name="Face" Width="160" Height="160" Stroke="#FF68CBB4" StrokeThickness="1">
-                <Ellipse.Fill><RadialGradientBrush GradientOrigin="0.35,0.2" Center="0.5,0.5" RadiusX="0.85" RadiusY="0.85">
-                    <GradientStop Color="#FF25B66B" Offset="0"/>
-                    <GradientStop Color="#FF123D31" Offset="0.63"/>
-                    <GradientStop Color="#FF0C1726" Offset="1"/>
+            <Ellipse x:Name="Face" Width="156" Height="156" Stroke="#FF6B8499" StrokeThickness="1">
+                <Ellipse.Fill><RadialGradientBrush GradientOrigin="0.35,0.2" Center="0.5,0.5" RadiusX="0.9" RadiusY="0.9">
+                    <GradientStop Color="#FF174C3A" Offset="0"/>
+                    <GradientStop Color="#FF16273A" Offset="0.55"/>
+                    <GradientStop Color="#FF090F18" Offset="1"/>
                 </RadialGradientBrush></Ellipse.Fill>
             </Ellipse>
-            <Ellipse x:Name="Sheen" Width="156" Height="156" IsHitTestVisible="False">
+            <Ellipse x:Name="Sheen" Width="152" Height="152" IsHitTestVisible="False">
                 <Ellipse.Fill><LinearGradientBrush StartPoint="0,0" EndPoint="0,1">
                     <GradientStop Color="#44FFFFFF" Offset="0"/><GradientStop Color="#08FFFFFF" Offset="0.36"/><GradientStop Color="#00000000" Offset="0.64"/><GradientStop Color="#26000000" Offset="1"/>
                 </LinearGradientBrush></Ellipse.Fill>
@@ -108,8 +164,8 @@
                     <Line X1="76.080" Y1="5.989" X2="75.664" Y2="4.032" Stroke="{DynamicResource AccentBrush}" StrokeThickness="0.65"/>
                     <Line X1="85.488" Y1="4.499" X2="85.279" Y2="2.509" Stroke="{DynamicResource AccentBrush}" StrokeThickness="0.65"/>
                 </Canvas>
-            <Ellipse x:Name="Track" Width="176" Height="176" Stroke="#FF326B63" StrokeThickness="3" IsHitTestVisible="False"/>
-            <Ellipse Width="160" Height="160" Fill="White" IsHitTestVisible="False">
+            <Ellipse x:Name="Track" Width="164" Height="164" Stroke="#FF326B63" StrokeThickness="3" IsHitTestVisible="False"/>
+            <Ellipse Width="156" Height="156" Fill="White" IsHitTestVisible="False">
                 <Ellipse.Style><Style TargetType="Ellipse"><Setter Property="Opacity" Value="0"/><Style.Triggers>
                     <DataTrigger Binding="{Binding IsMouseOver, ElementName=CircularAction}" Value="True"><Setter Property="Opacity" Value="0.08"/></DataTrigger>
                     <DataTrigger Binding="{Binding IsPressed, ElementName=CircularAction}" Value="True"><Setter Property="Opacity" Value="0.16"/></DataTrigger>
@@ -118,7 +174,7 @@
             <!-- Rotate the full 190x190 layer, not the partial path's own bounds. -->
             <Grid x:Name="ProgressArc" Width="190" Height="190" Visibility="Collapsed" IsHitTestVisible="False" RenderTransformOrigin="0.5,0.5">
                 <Grid.RenderTransform><RotateTransform x:Name="ArcRotate"/></Grid.RenderTransform>
-                <Path x:Name="RingSegment" Data="M95,7 A88,88 0 0 1 181.663,110.281" Stroke="#FF8DEBD2" StrokeThickness="6"
+                <Path x:Name="RingSegment" Data="M95,13 A82,82 0 0 1 175.754,109.239" Stroke="#FF8DEBD2" StrokeThickness="6"
                       StrokeStartLineCap="Round" StrokeEndLineCap="Round" Stretch="None" HorizontalAlignment="Stretch" VerticalAlignment="Stretch"/>
             </Grid>
             <Grid x:Name="IconGroup" Width="64" Height="64" HorizontalAlignment="Center" VerticalAlignment="Center" Margin="0,-38,0,0" IsHitTestVisible="False">
@@ -137,6 +193,7 @@
                        HorizontalAlignment="Center" VerticalAlignment="Center" MaxWidth="126"
                        TextAlignment="Center" TextWrapping="Wrap" TextTrimming="CharacterEllipsis" MaxHeight="38" IsHitTestVisible="False"/>
             </Grid>
+            <Rectangle x:Name="StatusLed" Width="18" Height="2" RadiusX="1" RadiusY="1" Fill="#FF48EFA2" Opacity="0.45" HorizontalAlignment="Center" VerticalAlignment="Top" Margin="0,158,0,0" IsHitTestVisible="False"/>
             <Grid x:Name="OutcomeBadge" Width="28" Height="28" HorizontalAlignment="Right" VerticalAlignment="Top" Margin="0,17,17,0"
                   Visibility="Collapsed" IsHitTestVisible="False">
                 <Ellipse x:Name="OutcomeBadgeFace" StrokeThickness="1.5"/>

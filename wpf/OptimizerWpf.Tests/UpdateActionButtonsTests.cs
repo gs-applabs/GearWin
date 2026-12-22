@@ -61,6 +61,11 @@ namespace OptimizerWpf.Tests
                 var bezel = xml.Descendants().Single(e => (string?)e.Attribute(x + "Name") == "PrecisionBezel");
                 Assert.Equal("False", (string?)bezel.Attribute("IsHitTestVisible"));
                 Assert.Equal("182", (string?)bezel.Attribute("Width"));
+                var ticks = xml.Descendants().Single(e => (string?)e.Attribute(x + "Name") == "EngravedRimTicks");
+                Assert.Equal(48, ticks.Elements().Count(e => e.Name.LocalName == "Line"));
+                var led = xml.Descendants().Single(e => (string?)e.Attribute(x + "Name") == "PerimeterLed");
+                Assert.Equal("164", (string?)led.Attribute("Width"));
+                Assert.Contains(xml.Descendants(), e => (string?)e.Attribute(x + "Name") == "StatusLed");
                 var ring = xml.Descendants().Single(e => (string?)e.Attribute(x + "Name") == "ProgressArc");
                 Assert.Equal("Grid", ring.Name.LocalName);
                 Assert.Equal("190", (string?)ring.Attribute("Width"));
