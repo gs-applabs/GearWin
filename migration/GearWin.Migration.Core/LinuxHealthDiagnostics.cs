@@ -20,6 +20,8 @@ public sealed record LinuxHealthSnapshot(int SchemaVersion, DateTimeOffset Captu
         new(false, true, Array.Empty<LinuxHwmonChannel>());
     public LinuxBlockObservation BlockDevices { get; init; } =
         new(false, true, Array.Empty<LinuxBlockDevice>());
+    public LinuxDiskActivityObservation DiskActivity { get; init; } =
+        new(false, true, null, Array.Empty<LinuxDiskRate>());
 }
 
 // Read-only Linux kernel evidence. This is a finite requested observation,
@@ -38,9 +40,13 @@ public static class LinuxHealthDiagnostics
         ct.ThrowIfCancellationRequested();
         var stopwatch = Stopwatch.StartNew();
         var before = ParseCpu(ReadProc("/proc/stat"));
+        var diskBefore = LinuxDiskActivity.Parse(ReadKernelText("/proc/diskstats", 512 * 1024));
+        long diskStart = Stopwatch.GetTimestamp();
         await Task.Delay(SampleMilliseconds, ct);
         var after = ParseCpu(ReadProc("/proc/stat"));
         double elapsed = stopwatch.Elapsed.TotalMilliseconds;
+        var diskAfter = LinuxDiskActivity.Parse(ReadKernelText("/proc/diskstats", 512 * 1024));
+        double diskElapsed = Stopwatch.GetElapsedTime(diskStart).TotalMilliseconds;
         ct.ThrowIfCancellationRequested();
         var memory = ParseMemory(ReadProc("/proc/meminfo"));
         var load = ParseLoad(ReadProc("/proc/loadavg"));
@@ -52,7 +58,7 @@ public static class LinuxHealthDiagnostics
         return new(1, DateTimeOffset.UtcNow,
             "Observed Linux procfs counters, sysfs thermal zones, hwmon channels and kernel block devices; may describe the host rather than the container/cgroup. CPU excludes idle and iowait, includes steal. Thermal zone types are kernel labels, not confirmed component identities; no filesystem free-space, physical disk health or health-score claim.",
             elapsed is >= 450 and <= 5000 ? CpuNonIdle(before, after) : null, elapsed, memory, load, uptime, thermals)
-        { HardwareMonitor = hwmon, BlockDevices = block };
+        { HardwareMonitor = hwmon, BlockDevices = block, DiskActivity = LinuxDiskActivity.Compare(diskBefore, diskAfter, diskElapsed, block) };
     }
 
     private static string? ReadProc(string path) => ReadKernelText(path, MaxProcBytes);

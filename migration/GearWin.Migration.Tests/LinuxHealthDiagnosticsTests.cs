@@ -79,6 +79,12 @@ public sealed class LinuxHealthDiagnosticsTests
         Assert.True(result.ThermalZones.Zones.Count <= LinuxHealthDiagnostics.MaxThermalZones);
         Assert.True(result.HardwareMonitor.Channels.Count <= LinuxHardwareMonitor.MaxChannels);
         Assert.True(result.BlockDevices.Devices.Count <= LinuxBlockInventory.MaxDevices);
+        Assert.True(result.DiskActivity.Devices.Count <= LinuxDiskActivity.MaxRows);
+        Assert.All(result.DiskActivity.Devices, row =>
+        {
+            Assert.True(row.ReadBytesPerSecond == null || row.ReadBytesPerSecond >= 0);
+            Assert.True(row.WriteBytesPerSecond == null || row.WriteBytesPerSecond >= 0);
+        });
         Assert.All(result.BlockDevices.Devices, row => Assert.True(row.CapacityBytes == null || row.CapacityBytes >= 0));
         Assert.True(result.CpuSampleMilliseconds >= 450);
     }

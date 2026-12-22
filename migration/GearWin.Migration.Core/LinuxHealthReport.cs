@@ -113,6 +113,23 @@ public static class LinuxHealthReport
                     .Append("</td><td>").Append(FlagText(device.Rotational)).Append("</td></tr>");
             html.Append("</tbody></table></div>");
         }
+        html.Append("</section><section><h2>Observed block I/O</h2><p class=\"muted\">");
+        var io = snapshot.DiskActivity;
+        html.Append(io.SourceReadable ? io.Incomplete ? "Partial counter observation." : "Counter observation available." :
+            "Counter observation unavailable.");
+        html.Append(" Not a benchmark. Rates are per kernel device; stacked devices may overlap. No total is calculated.</p>");
+        if (io.SampleMilliseconds is double ms) html.Append("<p>Sample: ").Append(E(N(ms, " ms"))).Append("</p>");
+        if (io.Devices.Count == 0) html.Append("<p>No comparable device observations available.</p>");
+        else
+        {
+            static string Rate(double? value) => value is double v && double.IsFinite(v) && v >= 0
+                ? N(v / 1048576d, " MiB/s") : "Unavailable";
+            html.Append("<div class=\"scroll\"><table><thead><tr><th scope=\"col\">Kernel device</th><th scope=\"col\">Read</th><th scope=\"col\">Write</th></tr></thead><tbody>");
+            foreach (var device in io.Devices.Take(LinuxDiskActivity.MaxRows))
+                html.Append("<tr><td>").Append(E(device.Device)).Append("</td><td>").Append(E(Rate(device.ReadBytesPerSecond)))
+                    .Append("</td><td>").Append(E(Rate(device.WriteBytesPerSecond))).Append("</td></tr>");
+            html.Append("</tbody></table></div>");
+        }
         html.Append("</section><footer>Read-only snapshot. No health score, hardware safety verdict, or continuous monitoring. Unknown readings are not zero.</footer></main></body></html>");
         return html.ToString();
     }
