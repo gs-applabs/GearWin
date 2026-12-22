@@ -60,7 +60,11 @@ The 1 Mi-character input is parsed as smartctl JSON format 1. Acquisition errors
 
 Use `health --smart-device sda --html` (replace `sda` with an observed whole device name, not a path). The optional smartmontools executable must already be installed in a standard system directory and accessible with the caller’s existing permissions. Only `-j -H -A` are issued, without a shell, automatic elevation, self-tests or configuration changes. This operation may wake a sleeping disk. Linux x64 statx, matching block-device major/minor and sysfs disk sequence before/after, and matching smartctl report name/exit status are required; older kernels, partitions, virtual devices and inaccessible or ambiguous results fail closed. The selected-device observation is separate from imported evidence and does not establish physical identity or future reliability. No automatic installation of smartmontools is attempted.
 
-## Native Linux desktop (development)
+## Deferred standalone Linux system-care application (development archive)
+
+**Owner product boundary — 2026-12-22:** Owner decision (2026-12-22): GearWin is a Windows-only product. Its only Linux-facing product function is Windows-to-Linux migration of user files into a new operating system. Preserve existing migration safety, file transfer and applicable recovery obligations. Native Linux system care is a separate future application, name/repository not yet assigned, with its own native features and release gates. Preserve all existing Linux desktop/core code and evidence as deferred handoff material; no deletion, new Linux implementation, packaging promotion, or feature research now. Finish and certify GearWin 7.5 Windows first. Research upstream native Linux solutions and licenses only after that milestone. Linux system-care acceptance is not a Windows 7.5 product gate; cross-platform migration acceptance remains applicable. This is a scope separation, not a certification or authorization to release.
+
+The following native Linux desktop instructions are retained as development evidence only, not GearWin 7.5 release scope.
 
 Native Tk/ttk widgets use the existing .NET 11 diagnostics CLI as sole provider. Overview, Storage, Sensors and explicit SMART tabs, light/dark mode and JSON export. No browser, polling service or automatic privileged action. Build on a Debian/Ubuntu x64 system with .NET 11 SDK, python3-tk and dpkg-deb:
 
