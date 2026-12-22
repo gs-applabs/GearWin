@@ -1126,6 +1126,17 @@ namespace OptimizerWpf.Services
             internal bool Complete => IncompleteProviders.Count == 0;
         }
 
+        internal sealed record ProviderEvidence(string Provider, int? Records, bool Partial);
+        internal static IReadOnlyList<ProviderEvidence> ProviderCounts(LibraryScan? snapshot)
+        {
+            // Production snapshots always attempt these six providers.
+            // Incomplete counts are observed lower bounds, never exact totals.
+            return new[] { "Steam", "Epic", "GOG", "EA", "Ubisoft", "Xbox" }
+                .Select(provider => new ProviderEvidence(provider,
+                    snapshot?.Games.Count(game => game.Launcher == provider),
+                    snapshot?.IncompleteProviders.Contains(provider, StringComparer.Ordinal) == true)).ToArray();
+        }
+
         private static readonly object ScanGate = new();
         private static Task<LibraryScan>? _activeDetailedScan;
         private static Task<IReadOnlyList<GameEntry>>? _activeScan;

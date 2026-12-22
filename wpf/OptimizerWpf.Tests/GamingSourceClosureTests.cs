@@ -53,10 +53,25 @@ public sealed class GamingSourceClosureTests
     }
 
     [Fact]
+    public void ProviderCountsKeepUnknownAndPartialEvidenceDistinct()
+    {
+        var unknown = GameLibraryService.ProviderCounts(null);
+        Assert.Equal(6, unknown.Count);
+        Assert.All(unknown, row => Assert.Null(row.Records));
+        var game = new GameEntry("Steam", "42", "Game", "", 0, null, false, null, null, null);
+        var snapshot = new GameLibraryService.LibraryScan(new[] { game, game with { Launcher = "Epic" } }, new[] { "Steam", "Xbox" });
+        var rows = GameLibraryService.ProviderCounts(snapshot);
+        Assert.Equal(new GameLibraryService.ProviderEvidence("Steam", 1, true), rows[0]);
+        Assert.Equal(new GameLibraryService.ProviderEvidence("Epic", 1, false), rows[1]);
+        Assert.Equal(new GameLibraryService.ProviderEvidence("GOG", 0, false), rows[2]);
+        Assert.Equal(new GameLibraryService.ProviderEvidence("Xbox", 0, true), rows[5]);
+    }
+
+    [Fact]
     public void LibraryPresentationKeysExistInEveryLanguage()
     {
         foreach (var catalog in LanguageService.AllTranslations.Values)
-            foreach (var key in new[] { "Games_LocalLibraryHint", "Games_NoFilterMatches", "Games_ClearFilters" })
+            foreach (var key in new[] { "Games_LocalLibraryHint", "Games_NoFilterMatches", "Games_ClearFilters", "Games_ProviderInventory", "Games_ProviderPartial" })
                 Assert.False(string.IsNullOrWhiteSpace(catalog[key]));
     }
 

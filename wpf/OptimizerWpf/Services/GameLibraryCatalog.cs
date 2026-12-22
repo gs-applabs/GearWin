@@ -49,6 +49,26 @@ internal static class GameLibraryCatalog
             catalog.Add("Games_LocalLibraryHint", library[0]);
             catalog.Add("Games_NoFilterMatches", library[1]);
             catalog.Add("Games_ClearFilters", library[2]);
+            string[] provider = language switch
+            {
+                "el" => new[] { "Εγγραφές τοπικής απογραφής ανά launcher", "Μερική απογραφή" },
+                "en" => new[] { "Local inventory records by launcher", "Partial inventory" },
+                "de" => new[] { "Lokale Inventareinträge je Launcher", "Teilbestand" },
+                "fr" => new[] { "Entrées locales par lanceur", "Inventaire partiel" },
+                "es" => new[] { "Registros locales por lanzador", "Inventario parcial" },
+                "ko" => new[] { "런처별 로컬 인벤토리 기록", "부분 인벤토리" },
+                "zh" => new[] { "各启动器的本地清单记录", "部分清单" },
+                "it" => new[] { "Voci locali per launcher", "Inventario parziale" },
+                "ru" => new[] { "Локальные записи по лаунчерам", "Частичная инвентаризация" },
+                "ja" => new[] { "ランチャー別ローカル記録", "部分的な一覧" },
+                "pt" => new[] { "Registos locais por launcher", "Inventário parcial" },
+                "tr" => new[] { "Başlatıcıya göre yerel envanter kayıtları", "Kısmi envanter" },
+                "ar" => new[] { "سجلات الجرد المحلي حسب المشغل", "جرد جزئي" },
+                "hi" => new[] { "लॉन्चर के अनुसार स्थानीय रिकॉर्ड", "आंशिक इन्वेंट्री" },
+                _ => new[] { "Local inventory records by launcher", "Partial inventory" }
+            };
+            catalog.Add("Games_ProviderInventory", provider[0]);
+            catalog.Add("Games_ProviderPartial", provider[1]);
         }
     }
 }

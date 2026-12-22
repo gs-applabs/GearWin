@@ -329,6 +329,8 @@ jobs:
                       groups.Add(new GameProviderGroupVm(new[]{row}));
                   }
                   list.ItemsSource=groups;
+                  var snapshot=new GameLibraryService.LibraryScan(groups.Select(g=>g.Selected.Entry).ToArray(),new[]{"Epic","Xbox"});
+                  typeof(GamesMediaView).GetMethod("RenderProviderCounts",System.Reflection.BindingFlags.NonPublic|System.Reflection.BindingFlags.Instance)!.Invoke(view,new object[]{snapshot});
                   Shot("populated");
               }
               static void CaptureSharedIcons(string output,int theme)

@@ -280,6 +280,22 @@
                             <TextBlock Text="{tr:Tr Games_LocalLibraryHint}" Style="{StaticResource SubTextStyle}" TextWrapping="Wrap" Margin="0,3,0,0"/>
                         </StackPanel>
                     </Grid>
+                    <TextBlock Text="{tr:Tr Games_ProviderInventory}" FontWeight="SemiBold" Foreground="{DynamicResource CardTitleTextBrush}" TextWrapping="Wrap" Margin="0,0,0,4"/>
+                    <ItemsControl x:Name="LibraryProviderCounts" Margin="0,0,0,8">
+                        <ItemsControl.ItemsPanel><ItemsPanelTemplate><WrapPanel/></ItemsPanelTemplate></ItemsControl.ItemsPanel>
+                        <ItemsControl.ItemTemplate>
+                            <DataTemplate>
+                                <Button Tag="{Binding Provider}" Click="ProviderCount_Click" Style="{StaticResource FlatButtonStyle}"
+                                        ToolTip="{Binding Hint}" AutomationProperties.Name="{Binding Accessible}" Padding="8,6" Margin="0,0,5,5" MinWidth="100" MinHeight="64">
+                                    <StackPanel>
+                                        <TextBlock Text="{Binding Provider}" FontWeight="SemiBold" TextAlignment="Center" TextWrapping="Wrap"/>
+                                        <TextBlock Text="{Binding CountText}" FontSize="20" FontWeight="SemiBold" TextAlignment="Center"/>
+                                        <TextBlock Text="{Binding Marker}" FontSize="10" TextAlignment="Center" TextWrapping="Wrap" MaxWidth="125"/>
+                                    </StackPanel>
+                                </Button>
+                            </DataTemplate>
+                        </ItemsControl.ItemTemplate>
+                    </ItemsControl>
                     <Grid Margin="0,0,0,10">
                         <Grid.RowDefinitions><RowDefinition Height="Auto"/><RowDefinition Height="Auto"/></Grid.RowDefinitions>
                         <Grid.ColumnDefinitions><ColumnDefinition Width="Auto"/><ColumnDefinition Width="*"/></Grid.ColumnDefinitions>

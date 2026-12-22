@@ -367,6 +367,7 @@ namespace OptimizerWpf.Views
             _gamesLoading = false;
             ShowDriverFreshnessHint();
             RefreshLibraryEmptyState();
+            RenderProviderCounts(null);
 
             if (s_gamesCache is { } cached)
             {
@@ -441,6 +442,7 @@ namespace OptimizerWpf.Views
             BarGameLibraryScan.IsIndeterminate = true;
             BarGameLibraryScan.Visibility = Visibility.Visible;
             TxtGamesSummary.Text = LanguageService.T("Games_Scanning");
+            RenderProviderCounts(null);
             RefreshLibraryEmptyState();
             using var busy = StatusService.BeginKeyScope("Games_Scanning");
             try
@@ -480,6 +482,7 @@ namespace OptimizerWpf.Views
                 RefreshGameExportAvailability();
                 BarGameLibraryScan.IsIndeterminate = false;
                 BarGameLibraryScan.Visibility = Visibility.Collapsed;
+                RenderProviderCounts(_gameInventorySnapshot);
                 RefreshLibraryEmptyState();
             }
         }
@@ -544,6 +547,32 @@ namespace OptimizerWpf.Views
             if (!observed) return ("Games_LocalLibraryHint", false);
             if (all > 0) return ("Games_NoFilterMatches", true);
             return (partial ? "Adv_OpNotConfirmed" : "Games_NoGames", false);
+        }
+
+        private sealed record ProviderCountTile(string Provider, string CountText, string Marker, string Hint)
+        {
+            public string Accessible => Provider + " · " + CountText + " · " + Hint;
+        }
+
+        private void RenderProviderCounts(GameLibraryService.LibraryScan? snapshot)
+        {
+            LibraryProviderCounts.ItemsSource = GameLibraryService.ProviderCounts(snapshot).Select(row =>
+            {
+                string count = row.Records is int n ? (row.Partial ? "≥ " : "") + n.ToString("N0") : "—";
+                string marker = row.Records == null ? LanguageService.T("Sec_Unknown") :
+                    row.Partial ? LanguageService.T("Games_ProviderPartial") : "";
+                string hint = row.Records == null ? LanguageService.T("Sec_Unknown") :
+                    row.Partial ? string.Format(LanguageService.T("Visual_GameScanPartial"), row.Provider) :
+                    LanguageService.T("Games_ProviderInventory");
+                return new ProviderCountTile(row.Provider, count, marker, hint);
+            }).ToArray();
+        }
+
+        private void ProviderCount_Click(object sender, RoutedEventArgs e)
+        {
+            if (sender is not Button { Tag: string provider }) return;
+            var item = CmbLauncher.Items.OfType<ComboBoxItem>().FirstOrDefault(row => Equals(row.Tag, provider));
+            if (item != null) CmbLauncher.SelectedItem = item;
         }
 
         private void RefreshLibraryEmptyState()
@@ -738,6 +767,7 @@ namespace OptimizerWpf.Views
                     filtered.Count(g => g.UpdatePending));
             if ((!_gameScanInFlight || scanResolved) && _incompleteProviders.Count != 0)
                 TxtGamesSummary.Text += "\n" + string.Format(LanguageService.T("Visual_GameScanPartial"), string.Join(", ", _incompleteProviders));
+            if (!_gameScanInFlight || scanResolved) RenderProviderCounts(_gameInventorySnapshot);
             RefreshLibraryEmptyState();
             _coverLoad?.Cancel();
             if (IsLoaded && ListGames.IsVisible) LoadCoversAsync(_visibleGroups.Select(g => g.Selected).ToArray());
