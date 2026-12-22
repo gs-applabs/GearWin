@@ -245,6 +245,29 @@ jobs:
                   }
                   finally { view.Close(); }
               }
+              static void CaptureMigrationEvidence(string output,int theme)
+              {
+                  var view=new RecoveryCards();
+                  var plan=new GearWin.Migration.ApplicationPlan[]{
+                      new("Fixture A",GearWin.Migration.PlanStatus.CommandPreview,null,null,"",
+                          Verification:new(GearWin.Migration.VerificationStatus.InstalledOnDestination,null,null,""),
+                          DestinationMatch:new(GearWin.Migration.DestinationMatchStatus.ExplicitIdentityFound)),
+                      new("Fixture B",GearWin.Migration.PlanStatus.Manual,null,null,""),
+                      new("Fixture C",GearWin.Migration.PlanStatus.Unresolved,null,null,"",
+                          Verification:new(GearWin.Migration.VerificationStatus.NotConfirmed,null,null,""),
+                          DestinationMatch:new(GearWin.Migration.DestinationMatchStatus.MultipleMatches))};
+                  typeof(RecoveryCards).GetMethod("RenderMigrationEvidence",System.Reflection.BindingFlags.NonPublic|System.Reflection.BindingFlags.Instance)!
+                      .Invoke(view,new object[]{plan});
+                  var panel=(System.Windows.Controls.Expander)view.FindName("MigrationEvidencePanel");
+                  panel.Header="CI FIXTURE — NOT AN INSTALLATION";
+                  foreach(int width in new[]{820,440})
+                  {
+                      panel.Measure(new Size(width,double.PositiveInfinity));
+                      panel.Arrange(new Rect(0,0,width,panel.DesiredSize.Height));
+                      panel.UpdateLayout();
+                      SaveDeck(panel,Path.Combine(output,$"{theme}-migration-evidence-{width}.png"));
+                  }
+              }
               [Fact]
               public void CaptureAllMainPages()
               {
@@ -270,6 +293,7 @@ jobs:
                               CaptureIncidentTimeline(output,theme);
                               CaptureGameOverlay(output,theme);
                               CaptureStorageMap(output,theme);
+                              CaptureMigrationEvidence(output,theme);
                               foreach(var tag in new[]{"Home","Bloatware","Health","Network","GamesMedia","Tweaks","System"})
                               {
                                   int count=TabLayout.SubPages(tag)?.Count ?? 1;
@@ -331,6 +355,9 @@ jobs:
           } }
           foreach ($theme in @(0,1)) { foreach ($width in @(820,440)) {
             if (!(Test-Path (Join-Path $src "$theme-storage-map-$width.png"))) { throw "Missing storage map: $theme/$width" }
+          } }
+          foreach ($theme in @(0,1)) { foreach ($width in @(820,440)) {
+            if (!(Test-Path (Join-Path $src "$theme-migration-evidence-$width.png"))) { throw "Missing migration evidence: $theme/$width" }
           } }
           Add-Type -AssemblyName System.Drawing
           foreach ($file in $files) {

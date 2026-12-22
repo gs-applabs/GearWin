@@ -144,6 +144,34 @@
                     <CheckBox x:Name="ChkVerifyLocalWindows" Margin="0,0,0,8"/>
                     <ProgressBar SnapsToDevicePixels="True" Background="{DynamicResource CardBorderBrush}" Foreground="{DynamicResource AccentBrush}" x:Name="BarMigrationActivity" Height="7" Visibility="Collapsed" Margin="0,6,0,8" AutomationProperties.Name="{tr:Tr Mig_InstallSelected}"/>
                     <TextBlock x:Name="TxtMigrationPlanStatus" AutomationProperties.LiveSetting="Polite" Style="{StaticResource SubTextStyle}" TextWrapping="Wrap"/>
+                    <Expander x:Name="MigrationEvidencePanel" Header="{tr:Tr Mig_VisualOverview}" Visibility="Collapsed" IsExpanded="True"
+                              Margin="0,8,0,4" Foreground="{DynamicResource TextBrush}">
+                        <ItemsControl x:Name="MigrationEvidenceGroups">
+                            <ItemsControl.ItemsPanel><ItemsPanelTemplate><WrapPanel/></ItemsPanelTemplate></ItemsControl.ItemsPanel>
+                            <ItemsControl.ItemTemplate>
+                                <DataTemplate>
+                                    <Border Style="{StaticResource GearWinInsetPanelStyle}" Width="250" Padding="8" Margin="0,4,8,4">
+                                        <StackPanel>
+                                            <TextBlock Text="{Binding Title}" FontWeight="SemiBold" Foreground="{DynamicResource TextBrush}" TextWrapping="Wrap" Margin="0,0,0,6"/>
+                                            <ItemsControl ItemsSource="{Binding Bars}">
+                                                <ItemsControl.ItemTemplate>
+                                                    <DataTemplate>
+                                                        <StackPanel Margin="0,0,0,5">
+                                                            <TextBlock Text="{Binding Label}" Style="{StaticResource SubTextStyle}" TextWrapping="Wrap"/>
+                                                            <TextBlock Text="{Binding Value}" Foreground="{DynamicResource TextBrush}" FontWeight="SemiBold"/>
+                                                            <ProgressBar Height="6" Minimum="0" Maximum="100" Value="{Binding Percent, Mode=OneWay}" Margin="0,2,0,0"
+                                                                         Background="{DynamicResource CardBorderBrush}" Foreground="{DynamicResource AccentBrush}"
+                                                                         AutomationProperties.Name="{Binding Accessible}"/>
+                                                        </StackPanel>
+                                                    </DataTemplate>
+                                                </ItemsControl.ItemTemplate>
+                                            </ItemsControl>
+                                        </StackPanel>
+                                    </Border>
+                                </DataTemplate>
+                            </ItemsControl.ItemTemplate>
+                        </ItemsControl>
+                    </Expander>
                     <ListBox x:Name="ListMigrationPreview" MaxHeight="220" Margin="0,8,0,0" Visibility="Collapsed"
                              ScrollViewer.HorizontalScrollBarVisibility="Disabled" VirtualizingPanel.IsVirtualizing="True"
                              VirtualizingPanel.VirtualizationMode="Recycling">

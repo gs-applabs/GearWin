@@ -10,6 +10,38 @@ public sealed class MigrationPreflightPresentationTests
     private static string Translate(string key) => LanguageService.AllTranslations["en"][key];
 
     [Fact]
+    public void VisualGroupsKeepPlanAndIndependentEvidenceSeparate()
+    {
+        var plan = new ApplicationPlan[]
+        {
+            new("A", PlanStatus.CommandPreview, null, null, "",
+                Verification: new(VerificationStatus.InstalledOnDestination, null, null, ""),
+                DestinationMatch: new(DestinationMatchStatus.ExplicitIdentityFound)),
+            new("B", PlanStatus.Manual, null, null, ""),
+            new("C", PlanStatus.Unresolved, null, null, "",
+                Verification: new(VerificationStatus.NotConfirmed, null, null, ""),
+                DestinationMatch: new(DestinationMatchStatus.MultipleMatches))
+        };
+        var groups = MigrationPreflightPresentation.Summarize(plan, Translate);
+        Assert.Equal(3, groups.Count);
+        Assert.All(groups, group => Assert.Equal(3, group.Bars.Sum(b => b.Count)));
+        Assert.Equal(new[] { 1, 1, 1 }, groups[0].Bars.Select(b => b.Count));
+        Assert.Equal(new[] { 1, 1, 0, 1 }, groups[1].Bars.Select(b => b.Count));
+        Assert.Equal(new[] { 1, 1, 0, 0, 1 }, groups[2].Bars.Select(b => b.Count));
+        Assert.Equal(100d / 3, groups[0].Bars[0].Percent, 10);
+        Assert.Empty(MigrationPreflightPresentation.Summarize(Array.Empty<ApplicationPlan>(), Translate));
+    }
+
+    [Fact]
+    public void VisualKeysExistInAllLanguages()
+    {
+        foreach (var catalog in LanguageService.AllTranslations.Values)
+            foreach (var key in new[] { "Mig_VisualOverview", "Mig_VisualPlan", "Mig_VisualDestination",
+                "Mig_VisualVerification", "Mig_VisualNotChecked", "Mig_VisualMetadata" })
+                Assert.False(string.IsNullOrWhiteSpace(catalog[key]));
+    }
+
+    [Fact]
     public void MissingEvidenceIsNotInvented()
     {
         Assert.Empty(MigrationPreflightPresentation.Format(null, Translate));

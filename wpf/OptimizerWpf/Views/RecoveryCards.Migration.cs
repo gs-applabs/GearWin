@@ -102,6 +102,7 @@ namespace OptimizerWpf.Views
             BtnExportTargetProfile.IsEnabled = BtnCreateMigrationPlan.IsEnabled = false;
             BarMigrationActivity.IsIndeterminate = true;
             BarMigrationActivity.Visibility = Visibility.Visible;
+            RenderMigrationEvidence(Array.Empty<ApplicationPlan>());
             ListMigrationPreview.ItemsSource = null;
             ListMigrationPreview.Visibility = Visibility.Collapsed;
             _migrationInstallGeneration = -1;
@@ -140,6 +141,7 @@ namespace OptimizerWpf.Views
                 activity.EndFormat("Mig_PlanSummary", previews.ToString(), manual.ToString(), unresolved.ToString(), warnings.ToString(), fullOutput);
                 if (!IsLoaded || planGeneration != _viewGeneration) return;
                 TxtMigrationPlanStatus.Text = string.Format(LanguageService.T("Mig_PlanSummary"), previews, manual, unresolved, warnings, fullOutput);
+                RenderMigrationEvidence(report.Applications);
                 // Keep the visual tree bounded; the saved JSON contains every entry.
                 const int limit = 200;
                 var lines = report.Applications.Take(limit).Select(a =>
@@ -195,6 +197,13 @@ namespace OptimizerWpf.Views
                 if (IsLoaded && planGeneration == _viewGeneration) TxtMigrationPlanStatus.Text = UserError.Text(ex);
             }
             finally { BtnExportTargetProfile.IsEnabled = BtnCreateMigrationPlan.IsEnabled = true; BarMigrationActivity.IsIndeterminate = false; BarMigrationActivity.Visibility = Visibility.Collapsed; }
+        }
+
+        private void RenderMigrationEvidence(IReadOnlyList<ApplicationPlan> plan)
+        {
+            var groups = MigrationPreflightPresentation.Summarize(plan, LanguageService.T);
+            MigrationEvidenceGroups.ItemsSource = groups;
+            MigrationEvidencePanel.Visibility = groups.Count > 0 ? Visibility.Visible : Visibility.Collapsed;
         }
 
         private void StopMigrationInstall_Click(object sender, RoutedEventArgs e) => _migrationInstallStop?.Cancel();

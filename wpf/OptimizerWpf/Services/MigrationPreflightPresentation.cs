@@ -11,6 +11,38 @@ internal static class MigrationPreflightPresentation
 {
     internal const int VisibleRejections = 3;
 
+    internal sealed record CountBar(string Label, int Count, int Total)
+    {
+        public double Percent => Total == 0 ? 0 : 100d * Count / Total;
+        public string Value => $"{Count:N0} / {Total:N0}";
+        public string Accessible => Label + ": " + Value;
+    }
+    internal sealed record EvidenceGroup(string Title, IReadOnlyList<CountBar> Bars);
+
+    // Independent partitions of the complete plan, not just the first 200
+    // displayed detail rows. Unknowns remain distinct from negative evidence.
+    internal static IReadOnlyList<EvidenceGroup> Summarize(IReadOnlyList<ApplicationPlan> plan, Func<string, string> t)
+    {
+        if (plan.Count == 0) return Array.Empty<EvidenceGroup>();
+        EvidenceGroup Group(string title, params (string Key, Func<ApplicationPlan, bool> Match)[] rows) =>
+            new(t(title), rows.Select(r => new CountBar(t(r.Key), plan.Count(r.Match), plan.Count)).ToArray());
+        return new[]
+        {
+            Group("Mig_VisualPlan", ("Mig_StatusPreview", a => a.Status == PlanStatus.CommandPreview),
+                ("Mig_StatusManual", a => a.Status == PlanStatus.Manual),
+                ("Mig_StatusUnresolved", a => a.Status == PlanStatus.Unresolved)),
+            Group("Mig_VisualDestination", ("Mig_IdentityFound", a => a.DestinationMatch?.Status == DestinationMatchStatus.ExplicitIdentityFound),
+                ("Mig_MultipleEntries", a => a.DestinationMatch?.Status == DestinationMatchStatus.MultipleMatches),
+                ("Mig_NotConfirmed", a => a.DestinationMatch?.Status == DestinationMatchStatus.NotConfirmed),
+                ("Mig_VisualNotChecked", a => a.DestinationMatch == null)),
+            Group("Mig_VisualVerification", ("Migration_InstalledLocal", a => a.Verification?.Status == VerificationStatus.InstalledOnDestination),
+                ("Migration_LocalUnconfirmed", a => a.Verification?.Status == VerificationStatus.NotConfirmed),
+                ("Migration_LocalUnsupported", a => a.Verification?.Status == VerificationStatus.Unsupported),
+                ("Mig_VisualMetadata", a => a.Verification?.Status == VerificationStatus.FoundInLocalMetadata),
+                ("Mig_VisualNotChecked", a => a.Verification == null))
+        };
+    }
+
     internal static string Format(PackagePreflight? evidence, Func<string, string> translate)
     {
         if (evidence == null) return "";

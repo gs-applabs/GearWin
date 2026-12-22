@@ -33,6 +33,26 @@ internal static class MigrationPreflightCatalog
             catalog.Add("Mig_PreflightVariant", variant);
             catalog.Add("Mig_PreflightArchitecture", architecture);
             catalog.Add("Mig_PreflightUnknown", unknown);
+            string[] visual = language switch
+            {
+                "el" => new[] { "Σύνοψη αποδεικτικών στοιχείων μεταφοράς", "Κατάσταση σχεδίου (όχι εγκατάσταση)", "Απογραφή προορισμού", "Επαλήθευση πακέτων", "Δεν ελέγχθηκε", "Βρέθηκε σε τοπικά μεταδεδομένα" },
+                "en" => new[] { "Migration evidence overview", "Plan status (not installation)", "Destination inventory", "Package verification", "Not checked", "Found in local metadata" },
+                "de" => new[] { "Migrationsnachweise im Überblick", "Planstatus (keine Installation)", "Zielinventar", "Paketprüfung", "Nicht geprüft", "In lokalen Metadaten gefunden" },
+                "fr" => new[] { "Aperçu des éléments de migration", "État du plan (pas une installation)", "Inventaire de destination", "Vérification des paquets", "Non vérifié", "Trouvé dans les métadonnées locales" },
+                "es" => new[] { "Resumen de evidencias de migración", "Estado del plan (no instalación)", "Inventario de destino", "Verificación de paquetes", "Sin comprobar", "Encontrado en metadatos locales" },
+                "it" => new[] { "Riepilogo evidenze di migrazione", "Stato del piano (non installazione)", "Inventario di destinazione", "Verifica dei pacchetti", "Non verificato", "Trovato nei metadati locali" },
+                "pt" => new[] { "Resumo das evidências de migração", "Estado do plano (não instalação)", "Inventário de destino", "Verificação de pacotes", "Não verificado", "Encontrado nos metadados locais" },
+                "ru" => new[] { "Сводка данных миграции", "Статус плана (не установка)", "Инвентарь назначения", "Проверка пакетов", "Не проверено", "Найдено в локальных метаданных" },
+                "tr" => new[] { "Geçiş kanıtı özeti", "Plan durumu (kurulum değil)", "Hedef envanteri", "Paket doğrulaması", "Kontrol edilmedi", "Yerel meta verilerde bulundu" },
+                "zh" => new[] { "迁移证据概览", "计划状态（非安装）", "目标清单", "软件包验证", "未检查", "在本地元数据中找到" },
+                "ja" => new[] { "移行証拠の概要", "計画の状態（インストールではない）", "宛先インベントリ", "パッケージ検証", "未確認", "ローカルメタデータに存在" },
+                "ko" => new[] { "마이그레이션 증거 개요", "계획 상태 (설치 아님)", "대상 인벤토리", "패키지 검증", "확인하지 않음", "로컬 메타데이터에서 발견" },
+                "ar" => new[] { "نظرة عامة على أدلة النقل", "حالة الخطة (ليست تثبيتاً)", "جرد الوجهة", "التحقق من الحزم", "لم يُفحص", "موجود في البيانات الوصفية المحلية" },
+                "hi" => new[] { "माइग्रेशन साक्ष्य सारांश", "योजना स्थिति (इंस्टॉलेशन नहीं)", "गंतव्य इन्वेंट्री", "पैकेज सत्यापन", "जाँच नहीं की गई", "स्थानीय मेटाडेटा में मिला" },
+                _ => new[] { "Migration evidence overview", "Plan status (not installation)", "Destination inventory", "Package verification", "Not checked", "Found in local metadata" }
+            };
+            string[] keys = { "Mig_VisualOverview", "Mig_VisualPlan", "Mig_VisualDestination", "Mig_VisualVerification", "Mig_VisualNotChecked", "Mig_VisualMetadata" };
+            for (int i = 0; i < keys.Length; i++) catalog.Add(keys[i], visual[i]);
         }
     }
 }
