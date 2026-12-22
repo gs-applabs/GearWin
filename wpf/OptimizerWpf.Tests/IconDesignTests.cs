@@ -39,6 +39,16 @@ namespace OptimizerWpf.Tests
             Assert.True(HeaderGlyphIcon.GeometryFor(GlyphKind.None).IsEmpty());
         }
 
+        [Theory]
+        [InlineData(GlyphKind.Gamepad)]
+        [InlineData(GlyphKind.Scan)]
+        [InlineData(GlyphKind.Download)]
+        public void RefinedActionIconsRemainInsideTheirNativeViewbox(GlyphKind kind)
+        {
+            var bounds = HeaderGlyphIcon.GeometryFor(kind).Bounds;
+            Assert.True(bounds.Left >= -0.01 && bounds.Top >= -0.01 && bounds.Right <= 20.01 && bounds.Bottom <= 20.01);
+        }
+
         [Fact]
         public void AppIconUsesNative32BitDibFramesAndDecodesInWpf()
         {

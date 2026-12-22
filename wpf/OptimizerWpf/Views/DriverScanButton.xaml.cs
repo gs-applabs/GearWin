@@ -109,24 +109,24 @@ namespace OptimizerWpf.Views
         {
             var hc = SystemParameters.HighContrast;
             bool fluent = _design == UpdateDeckDesign.Fluent;
-            var card = TryFindResource("CardBgBrush") as Brush;
-            var text = TryFindResource("CardTitleTextBrush") as Brush ?? Brushes.White;
-            var accent = TryFindResource("AccentBrush") as Brush ?? _faceStroke;
-            Face.Fill = hc ? SystemColors.WindowBrush : fluent ? card ?? _faceFill : _faceFill;
-            Face.Stroke = hc ? SystemColors.WindowTextBrush : fluent ? accent : _faceStroke;
-            Track.Stroke = hc ? SystemColors.WindowTextBrush : fluent ? (TryFindResource("CardBorderBrush") as Brush ?? _trackStroke) : _trackStroke;
-            RingSegment.Stroke = hc ? SystemColors.HighlightBrush : fluent ? accent : _ringStroke;
+            // The chosen skin changes the deck layout, not the blue scan /
+            // green install identity. In high contrast use system colors.
+            Face.Fill = hc ? SystemColors.WindowBrush : _faceFill;
+            Face.Stroke = hc ? SystemColors.WindowTextBrush : _faceStroke;
+            Track.Stroke = hc ? SystemColors.WindowTextBrush : _trackStroke;
+            RingSegment.Stroke = hc ? SystemColors.HighlightBrush : _ringStroke;
             IconWell.Fill = hc ? SystemColors.WindowBrush : _wellFill;
             IconWell.Stroke = hc ? SystemColors.WindowTextBrush : _wellStroke;
             Sheen.Visibility = hc ? Visibility.Collapsed : Visibility.Visible;
-            TxtCaption.Foreground = hc ? SystemColors.WindowTextBrush : fluent && card != null ? text : Brushes.White;
+            TxtCaption.Foreground = hc ? SystemColors.WindowTextBrush : Brushes.White;
             OrbitTicks.Visibility = !hc && _design == UpdateDeckDesign.Orbit ? Visibility.Visible : Visibility.Collapsed;
             PrecisionBezel.Visibility = hc ? Visibility.Collapsed : Visibility.Visible;
-            PrecisionBezel.Opacity = fluent ? 0.72 : 1;
+            PrecisionBezel.Opacity = fluent ? 0.90 : 1;
             Track.Opacity = hc ? 1 : 0.55;
             Track.StrokeThickness = _design == UpdateDeckDesign.Orbit ? 3 : 2;
-            Sheen.Visibility = hc || fluent ? Visibility.Collapsed : Visibility.Visible;
-            Gear.SetCircularContrast(hc ? SystemColors.WindowTextBrush : fluent && card != null ? text : null);
+            Sheen.Visibility = hc ? Visibility.Collapsed : Visibility.Visible;
+            Sheen.Opacity = fluent ? 0.65 : 1;
+            Gear.SetCircularContrast(hc ? SystemColors.WindowTextBrush : null);
         }
 
         public void SetScanning(bool scanning, bool rescan = false)

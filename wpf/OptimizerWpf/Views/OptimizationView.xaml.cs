@@ -592,9 +592,9 @@ namespace OptimizerWpf.Views
             bool narrow = !double.IsFinite(width) || width < 520;
             return design switch
             {
-                UpdateDeckDesign.Orbit => (results ? 166 : 218, narrow, 2),
-                UpdateDeckDesign.Command => (148, narrow, 2),
-                _ => (172, true, width >= 600 ? 4 : 2)
+                UpdateDeckDesign.Orbit => (results ? 176 : 218, narrow, 2),
+                UpdateDeckDesign.Command => (168, narrow, 2),
+                _ => (190, true, width >= 600 ? 4 : 2)
             };
         }
 

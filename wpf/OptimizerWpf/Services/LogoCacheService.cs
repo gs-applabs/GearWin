@@ -113,6 +113,15 @@ namespace OptimizerWpf.Services
                 Images.Remove(id);
         }
 
+        internal const int MaxLogoPixels = 192;
+        internal static (int Width, int Height) DecodeDimensions(int width, int height)
+        {
+            if (width <= 0 || height <= 0 || width > 4096 || height > 4096 || (long)width * height > 8_000_000)
+                return (0, 0);
+            double scale = Math.Min(1d, MaxLogoPixels / (double)Math.Max(width, height));
+            return (Math.Max(1, (int)Math.Round(width * scale)), Math.Max(1, (int)Math.Round(height * scale)));
+        }
+
         private static ImageSource? Decode(string id)
         {
             try
@@ -120,11 +129,19 @@ namespace OptimizerWpf.Services
                 using var stream = typeof(LogoCacheService).Assembly.GetManifestResourceStream(
                     "recommended-icon." + id.ToLowerInvariant() + ".png");
                 if (stream == null) return null; // development build without prepared assets
+                var decoder = BitmapDecoder.Create(stream, BitmapCreateOptions.DelayCreation, BitmapCacheOption.OnDemand);
+                if (decoder is not PngBitmapDecoder || decoder.Frames.Count != 1) return null;
+                var frame = decoder.Frames[0];
+                var dimensions = DecodeDimensions(frame.PixelWidth, frame.PixelHeight);
+                if (dimensions.Width < 16 || dimensions.Height < 16) return null;
+                stream.Position = 0;
                 var bmp = new BitmapImage();
                 bmp.BeginInit();
                 bmp.CacheOption = BitmapCacheOption.OnLoad;
                 bmp.StreamSource = stream;
-                bmp.DecodePixelWidth = 64;
+                // Preserve genuine detail; don't synthesize pixels in a small source.
+                if (frame.PixelWidth >= frame.PixelHeight) bmp.DecodePixelWidth = dimensions.Width;
+                else bmp.DecodePixelHeight = dimensions.Height;
                 bmp.EndInit();
                 if (bmp.PixelWidth < 16 || bmp.PixelHeight < 16) return null;
                 bmp.Freeze();

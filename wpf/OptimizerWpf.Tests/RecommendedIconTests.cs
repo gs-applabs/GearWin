@@ -55,11 +55,21 @@ public class RecommendedIconTests
             if (!required && icon == null) continue;
             var bitmap = Assert.IsType<BitmapImage>(icon);
             Assert.True(bitmap.IsFrozen);
-            Assert.InRange(bitmap.PixelWidth, 16, 96);
-            Assert.InRange(bitmap.PixelHeight, 16, 96);
+            Assert.InRange(bitmap.PixelWidth, 16, LogoCacheService.MaxLogoPixels);
+            Assert.InRange(bitmap.PixelHeight, 16, LogoCacheService.MaxLogoPixels);
             Assert.Same(icon, await LogoCacheService.GetLogoAsync(id));
         }
     }
+
+    [Theory]
+    [InlineData(32,32,32,32)]
+    [InlineData(512,512,192,192)]
+    [InlineData(256,128,192,96)]
+    [InlineData(128,256,96,192)]
+    [InlineData(0,100,0,0)]
+    [InlineData(4096,4096,0,0)]
+    public void LogoDecodeKeepsAspectAndDoesNotInventSourceDetail(int width,int height,int expectedWidth,int expectedHeight)
+        => Assert.Equal((expectedWidth,expectedHeight), LogoCacheService.DecodeDimensions(width,height));
 
     [Fact]
     public async Task UnknownPackageNeverUsesSomeoneElsesArtwork()

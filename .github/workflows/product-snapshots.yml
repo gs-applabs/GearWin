@@ -80,7 +80,7 @@ jobs:
                   }
                   return null;
               }
-              static void CaptureUpdater(MainWindow window,string output,int theme)
+              static void CaptureUpdater(MainWindow window,string output,int theme,string? design=null)
               {
                   window.SelectTab("Bloatware");Pump(600);
                   var view=Find<OptimizerWpf.Views.OptimizationView>(window) ?? throw new Exception("Updater not mounted");
@@ -88,7 +88,7 @@ jobs:
                   var rows=(System.Collections.ObjectModel.ObservableCollection<WingetUpdateRow>)
                       typeof(OptimizerWpf.Views.OptimizationView).GetField("_windowsUpdates",System.Reflection.BindingFlags.NonPublic|System.Reflection.BindingFlags.Static)!.GetValue(null)!;
                   var prior=System.Linq.Enumerable.ToArray(rows);
-                  void Shot(string state){Pump(250);window.UpdateLayout();SaveDeck(deck,Path.Combine(output,$"{theme}-updater-{state}.png"));}
+                  void Shot(string state){Pump(250);window.UpdateLayout();SaveDeck(deck,Path.Combine(output,design==null ? $"{theme}-updater-{state}.png" : $"{theme}-updater-{design}-{state}.png"));}
                   try
                   {
                       rows.Clear();Shot("ready");
@@ -331,6 +331,28 @@ jobs:
                   list.ItemsSource=groups;
                   Shot("populated");
               }
+              static void CaptureSharedIcons(string output,int theme)
+              {
+                  var panel=new System.Windows.Controls.WrapPanel{Width=840,Margin=new Thickness(10)};
+                  var surface=new System.Windows.Controls.Border{Padding=new Thickness(16),Child=panel};
+                  surface.SetResourceReference(System.Windows.Controls.Border.BackgroundProperty,"CardBgBrush");
+                  foreach(var kind in Enum.GetValues<GlyphKind>())
+                  {
+                      if(kind==GlyphKind.None)continue;
+                      var tile=new System.Windows.Controls.StackPanel{Width=100,Margin=new Thickness(8)};
+                      var icons=new System.Windows.Controls.WrapPanel{HorizontalAlignment=HorizontalAlignment.Center};
+                      icons.Children.Add(new HeaderGlyphIcon{Kind=kind,Width=24,Height=24,Margin=new Thickness(0,12,8,0)});
+                      icons.Children.Add(new HeaderGlyphIcon{Kind=kind,Width=48,Height=48});
+                      tile.Children.Add(icons);
+                      var text=new System.Windows.Controls.TextBlock{Text=kind.ToString(),TextAlignment=TextAlignment.Center,TextWrapping=TextWrapping.Wrap};
+                      text.SetResourceReference(System.Windows.Controls.TextBlock.ForegroundProperty,"TextBrush");
+                      tile.Children.Add(text);panel.Children.Add(tile);
+                  }
+                  surface.Measure(new Size(900,double.PositiveInfinity));
+                  surface.Arrange(new Rect(0,0,900,surface.DesiredSize.Height));
+                  surface.UpdateLayout();
+                  SaveDeck(surface,Path.Combine(output,$"{theme}-shared-vector-icons.png"));
+              }
               [Fact]
               public void CaptureAllMainPages()
               {
@@ -352,6 +374,17 @@ jobs:
                           {
                               if(theme==1) ThemeManager.ToggleLightDark();
                               CaptureUpdater(window,output,theme);
+                              var originalPair=ThemeManager.CurrentPair;
+                              try
+                              {
+                                  foreach(var design in new[]{(Pair:ThemeCatalog.GamingHub,Name:"orbit"),(Pair:ThemeCatalog.WindowsClassic,Name:"command"),(Pair:ThemeCatalog.Windows11Settings,Name:"fluent")})
+                                  {
+                                      ThemeManager.PreviewTheme(design.Pair);Pump(300);
+                                      CaptureUpdater(window,output,theme,design.Name);
+                                  }
+                              }
+                              finally { ThemeManager.PreviewTheme(originalPair);Pump(300); }
+                              CaptureSharedIcons(output,theme);
                               CaptureBenchmarks(window,output,theme);
                               CaptureIncidentTimeline(output,theme);
                               CaptureGameOverlay(output,theme);
@@ -430,6 +463,12 @@ jobs:
           foreach ($theme in @(0,1)) { foreach ($state in @('empty','populated')) {
             if (!(Test-Path (Join-Path $src "$theme-games-library-$state.png"))) { throw "Missing game library: $theme/$state" }
           } }
+          foreach ($theme in @(0,1)) {
+            if (!(Test-Path (Join-Path $src "$theme-shared-vector-icons.png"))) { throw "Missing icon sheet: $theme" }
+            foreach ($design in @('orbit','command','fluent')) { foreach ($state in @('ready','scan','update','install')) {
+              if (!(Test-Path (Join-Path $src "$theme-updater-$design-$state.png"))) { throw "Missing updater design: $theme/$design/$state" }
+            } }
+          }
           Add-Type -AssemblyName System.Drawing
           foreach ($file in $files) {
             $image = [Drawing.Image]::FromFile($file.FullName)
