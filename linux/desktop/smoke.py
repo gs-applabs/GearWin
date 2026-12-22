@@ -16,11 +16,13 @@ def main():
     assert app.future is None and app.snapshot is not None,app.status.get()
     assert app.snapshot["memory"]["totalBytes"]>0
     assert app.metrics["ram"][0].get()!="—"
-    assert app.export_button.cget("state")=="normal"
+    root.update_idletasks()
+    assert app.footer.winfo_ismapped() and app.footer.winfo_y()+app.footer.winfo_height()<=root.winfo_height()
+    assert app.export_button.instate(["!disabled"])
     for dark in (True,False):
         if app.dark!=dark:app.toggle()
         for i,name in enumerate(("overview","storage","sensors","smart")):
             app.tabs.select(i);root.update_idletasks();root.update();time.sleep(.2)
-            subprocess.run(["import","-window","root",str(a.output/f"{'dark' if dark else 'light'}-{name}.png")],check=True,timeout=10)
+            subprocess.run(["/usr/bin/import","-window",hex(root.winfo_id()),str(a.output/f"{'dark' if dark else 'light'}-{name}.png")],check=True,timeout=10)
     app.close();print("Native Linux desktop: live backend, eight actual screenshots, clean close.")
 if __name__=="__main__":main()

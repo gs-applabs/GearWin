@@ -20,7 +20,7 @@ Section: utils
 Priority: optional
 Architecture: amd64
 Maintainer: GS App Labs
-Depends: python3, python3-tk, libc6, libgcc-s1, libstdc++6, zlib1g, libgssapi-krb5-2
+Depends: python3, python3-tk, libc6, libgcc-s1, libstdc++6, zlib1g, libgssapi-krb5-2, libicu70 | libicu72 | libicu74 | libicu76 | libicu77 | libicu78, libssl3 | libssl3t64
 Description: GearWin Linux read-only diagnostic desktop (development build)
  Native desktop frontend for the existing GearWin diagnostic core.
 EOF

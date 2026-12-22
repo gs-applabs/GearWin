@@ -33,7 +33,7 @@ jobs:
           test -x /opt/gearwin-linux/gearwin-linux
       - name: Native desktop live observation and screenshots
         run: |
-          xvfb-run -a -s '-screen 0 1280x900x24' python3 linux/desktop/smoke.py --backend /opt/gearwin-linux/backend/GearWin.Migration.Cli --output "$RUNNER_TEMP/gearwin-linux/screenshots"
+          PYTHONPATH=/opt/gearwin-linux xvfb-run -a -s '-screen 0 1280x900x24' python3 linux/desktop/smoke.py --backend /opt/gearwin-linux/backend/GearWin.Migration.Cli --output "$RUNNER_TEMP/gearwin-linux/screenshots"
           test "$(find "$RUNNER_TEMP/gearwin-linux/screenshots" -name '*.png' | wc -l)" = 8
       - name: Uninstall and verify
         run: |
