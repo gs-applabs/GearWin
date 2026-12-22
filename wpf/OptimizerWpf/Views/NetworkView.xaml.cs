@@ -361,34 +361,41 @@ namespace OptimizerWpf.Views
         {
             var token = _lifetime.Token;
             BtnDnsInspect.IsEnabled = false;
+            DnsInspectionPanel.Visibility = Visibility.Collapsed;
             TxtDnsInspection.Text = LanguageService.T("Adv_Scanning");
             try
             {
                 var observations = await Task.Run(async () =>
                 {
-                    var ids = await DnsRestore.WindowsHost().ActiveAdapters();
-                    if (ids == null) return null;
-                    var rows = new List<(string Name, DnsRestore.RegistryObservation Evidence)>();
-                    var interfaces = System.Net.NetworkInformation.NetworkInterface.GetAllNetworkInterfaces();
-                    foreach (var id in ids)
-                    {
-                        token.ThrowIfCancellationRequested();
-                        var adapter = interfaces.FirstOrDefault(n => Guid.TryParse(n.Id, out var a) && Guid.TryParse(id, out var b) && a == b);
-                        rows.Add((adapter?.Name ?? id, DnsRestore.ObserveRegistry(id)));
-                    }
-                    return rows;
+                    return await DnsRestore.InspectAsync(DnsRestore.WindowsHost().ActiveAdapters, DnsRestore.ObserveRegistry, token);
                 }, token);
                 if (token.IsCancellationRequested || !IsLoaded) return;
-                string Family(string state, string? value) => state == "automatic" ? LanguageService.T("Network_DnsReset")
-                    : state == "static" && value != null ? value : LanguageService.T("Dash_Unknown");
-                TxtDnsInspection.Text = observations == null ? LanguageService.T("Dash_Unknown")
-                    : observations.Count == 0 ? LanguageService.T("Net_NoResults")
-                    : string.Join(Environment.NewLine, observations.Select(row =>
-                        $"{row.Name} | IPv4: {Family(row.Evidence.V4State, row.Evidence.Servers?.V4)} | IPv6: {Family(row.Evidence.V6State, row.Evidence.Servers?.V6)}"));
+                RenderDnsInspection(observations);
             }
             catch (OperationCanceledException) { }
             catch (Exception ex) { if (!token.IsCancellationRequested && IsLoaded) TxtDnsInspection.Text = UserError.Text(ex); }
             finally { if (!token.IsCancellationRequested && IsLoaded) BtnDnsInspect.IsEnabled = true; }
+        }
+
+        private void RenderDnsInspection(DnsRestore.Inspection? observations)
+        {
+            DnsInspectionPanel.Visibility = observations is { Rows.Count: > 0 } ? Visibility.Visible : Visibility.Collapsed;
+            if (observations == null)
+            { TxtDnsInspection.Text = LanguageService.T("Dash_Unknown"); return; }
+            if (observations.Rows.Count == 0)
+            { TxtDnsInspection.Text = LanguageService.T("Net_NoResults"); return; }
+            TxtDnsCoverage.Text = string.Format(LanguageService.T("Dns_ReviewCoverage"), observations.Readable, observations.Rows.Count);
+            BarDnsCoverage.Maximum = observations.Rows.Count;
+            BarDnsCoverage.Value = observations.Readable;
+            TxtDnsReview.Text = LanguageService.T(observations.CanReviewChange ? "Dns_ReviewObserved" : "Dns_ReviewBlocked");
+            var interfaces = System.Net.NetworkInformation.NetworkInterface.GetAllNetworkInterfaces();
+            string Family(string state, string? value) => state == "automatic" ? LanguageService.T("Network_DnsReset")
+                : state == "static" && value != null ? value : LanguageService.T("Dash_Unknown");
+            TxtDnsInspection.Text = string.Join(Environment.NewLine, observations.Rows.Select(row =>
+            {
+                var adapter = interfaces.FirstOrDefault(n => Guid.TryParse(n.Id, out var a) && Guid.TryParse(row.Id, out var b) && a == b);
+                return $"{adapter?.Name ?? row.Id} | IPv4: {Family(row.Evidence.V4State, row.Evidence.V4Value)} | IPv6: {Family(row.Evidence.V6State, row.Evidence.V6Value)}";
+            }));
         }
 
         private void RefreshRestoreButtons()

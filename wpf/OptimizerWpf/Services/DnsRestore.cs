@@ -227,7 +227,37 @@ internal static class DnsRestore
         finally { Gate.Release(); }
     }
 
-    internal sealed record RegistryObservation(DnsServers? Servers, string V4State, string V6State);
+    internal sealed record RegistryObservation(DnsServers? Servers, string V4State, string V6State,
+        string? V4Value = null, string? V6Value = null);
+
+    internal sealed record InspectionRow(string Id, RegistryObservation Evidence);
+    internal sealed record Inspection(IReadOnlyList<InspectionRow> Rows)
+    {
+        internal int Readable => Rows.Count(row => row.Evidence.Servers != null);
+        internal bool CanReviewChange => Rows.Count > 0 && Readable == Rows.Count;
+    }
+
+    // Informational only: never an authorization token for a later mutation.
+    internal static async Task<Inspection?> InspectAsync(Func<Task<IReadOnlyList<string>?>> active,
+        Func<string, RegistryObservation> observe, CancellationToken ct = default)
+    {
+        ct.ThrowIfCancellationRequested();
+        var ids = await active();
+        ct.ThrowIfCancellationRequested();
+        if (!ValidActiveIds(ids)) return null;
+        var rows = new List<InspectionRow>();
+        foreach (var id in ids!)
+        {
+            ct.ThrowIfCancellationRequested();
+            rows.Add(new(id, observe(id)));
+        }
+        // Do not display a completed review of a topology that changed mid-read.
+        var latest = await active();
+        ct.ThrowIfCancellationRequested();
+        if (!ValidActiveIds(latest) || !new HashSet<string>(ids, StringComparer.OrdinalIgnoreCase).SetEquals(latest!))
+            return null;
+        return new(rows.AsReadOnly());
+    }
 
     internal static DnsServers? ReadFromRegistry(string id) => ObserveRegistry(id).Servers;
 
@@ -255,7 +285,7 @@ internal static class DnsRestore
         }
         var v4 = ReadFamily("Tcpip", id, AddressFamily.InterNetwork);
         var v6 = ReadFamily("Tcpip6", id, AddressFamily.InterNetworkV6);
-        return new(v4.Value == null || v6.Value == null ? null : new DnsServers(v4.Value, v6.Value), v4.State, v6.State);
+        return new(v4.Value == null || v6.Value == null ? null : new DnsServers(v4.Value, v6.Value), v4.State, v6.State, v4.Value, v6.Value);
     }
 
     private static async Task<IReadOnlyList<string>?> QueryAsync(string filter)

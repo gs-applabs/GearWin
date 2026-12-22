@@ -273,6 +273,15 @@
                     </WrapPanel>
                     <TextBlock x:Name="TxtDnsStatus" Style="{StaticResource SubTextStyle}" TextWrapping="Wrap"/>
                     <Button views:HeaderGlyphIcon.ActionKind="Scan" x:Name="BtnDnsInspect" Content="{tr:Tr Health_RefreshStatus}" Style="{StaticResource FlatButtonStyle}" HorizontalAlignment="Left" Margin="0,8,0,6" Click="BtnDnsInspect_Click" AutomationProperties.Name="{tr:Tr Refresh}"/>
+                    <Border x:Name="DnsInspectionPanel" Style="{StaticResource GearWinInsetPanelStyle}" Visibility="Collapsed" Padding="10" Margin="0,0,0,6">
+                        <StackPanel>
+                            <TextBlock x:Name="TxtDnsCoverage" FontWeight="SemiBold" Foreground="{DynamicResource CardTitleTextBrush}" TextWrapping="Wrap"/>
+                            <ProgressBar x:Name="BarDnsCoverage" Height="7" Minimum="0" Maximum="1" SnapsToDevicePixels="True"
+                                         Background="{DynamicResource CardBorderBrush}" Foreground="{DynamicResource AccentBrush}"
+                                         Margin="0,5,0,5" AutomationProperties.Name="{tr:Tr Dns_ReviewCoverage}"/>
+                            <TextBlock x:Name="TxtDnsReview" Style="{StaticResource SubTextStyle}" TextWrapping="Wrap"/>
+                        </StackPanel>
+                    </Border>
                     <TextBlock x:Name="TxtDnsInspection" Foreground="{DynamicResource TextBrush}" TextWrapping="Wrap" Margin="0,0,0,4"/>
                 </StackPanel>
             </Border>

@@ -255,24 +255,54 @@ public class ProtectedMutationTests
     }
 
     [Fact]
-    public async Task WindowsListsActiveAdaptersAndTheirStaticServers()
+    public async Task WindowsListsActiveAdaptersAndEnforcesStaticDnsEvidence()
     {
-        // Read only.
-        var ids = await DnsRestore.WindowsHost().ActiveAdapters();
+        // Live read-only capability probe. A virtual runner is not required
+        // to expose writable DNS configuration; unknown must block mutation.
+        var live = DnsRestore.WindowsHost();
+        var ids = await live.ActiveAdapters();
         Assert.NotNull(ids);
-        var unreadable = ids!.Where(id => DnsRestore.ObserveRegistry(id).Servers == null).ToArray();
-        if (unreadable.Length == 0) return;
-        var details = new List<string>();
-        foreach (var id in unreadable.Where(DnsRestore.IsAdapterId))
+        var observed = ids!.ToDictionary(id => id, DnsRestore.ObserveRegistry, StringComparer.OrdinalIgnoreCase);
+        var inspection = await DnsRestore.InspectAsync(() => Task.FromResult<IReadOnlyList<string>?>(ids),
+            id => observed[id]);
+        Assert.NotNull(inspection);
+        Assert.Equal(ids.Count, inspection!.Rows.Count);
+        Assert.Equal(observed.Count(pair => pair.Value.Servers != null), inspection.Readable);
+        foreach (var row in inspection.Rows)
         {
-            var observation = DnsRestore.ObserveRegistry(id);
-            var link = await RecoveryMetadataProbe.ReadPowerShellInventoryAsync(
-                "$ErrorActionPreference='Stop'; $a=Get-NetAdapter | Where-Object InterfaceGuid -eq '" + id + "'; " +
-                "\"$($a.InterfaceDescription); virtual=$($a.Virtual); \" + " +
-                "((Get-NetAdapterBinding -Name $a.Name -AllBindings -IncludeHidden | ForEach-Object { \"$($_.ComponentID)=$($_.Enabled)\" }) -join ',')");
-            details.Add($"IPv4={observation.V4State}; IPv6={observation.V6State}; {link.Output.Trim()}");
+            Assert.True(DnsRestore.IsAdapterId(row.Id));
+            Assert.Equal(row.Evidence.Servers != null,
+                row.Evidence.V4Value != null && row.Evidence.V6Value != null);
         }
-        Assert.Fail("Static DNS evidence unavailable, mutation remains blocked: " + string.Join(" | ", details));
+        if (inspection.CanReviewChange) return; // observation available, not mutation certification
+        // Use the exact live evidence, but replace EVERY mutating delegate.
+        // Never change a real CI adapter or its actual journal.
+        int writes = 0;
+        var safe = new DnsHost(
+            () => Task.FromResult<IReadOnlyList<string>?>(ids),
+            () => Task.FromResult<IReadOnlyList<string>?>(ids),
+            id => observed[id].Servers, _ => { writes++; return Task.FromResult(false); },
+            () => null, _ => writes++, () => writes++);
+        Assert.False(await DnsRestore.ApplyAsync(safe, Cloudflare));
+        if (ids.Count > 0) Assert.False(await DnsRestore.RememberAsync(safe));
+        Assert.Equal(0, writes);
+        Console.WriteLine($"DNS mutation capability unavailable: {inspection.Readable}/{ids.Count} active adapter snapshots readable. No physical DNS change certified.");
+    }
+
+    [Fact]
+    public async Task DnsInspectionRetainsKnownFamilyAndRejectsChangedTopology()
+    {
+        var row = new DnsRestore.RegistryObservation(null, "static", "missing-key", "1.1.1.1", null);
+        Task<IReadOnlyList<string>?> Active() => Task.FromResult<IReadOnlyList<string>?>(new[] { Adapter });
+        var result = await DnsRestore.InspectAsync(Active, _ => row);
+        Assert.NotNull(result);
+        Assert.False(result!.CanReviewChange);
+        Assert.Equal(0, result.Readable);
+        Assert.Equal("1.1.1.1", Assert.Single(result.Rows).Evidence.V4Value);
+        int reads = 0;
+        Assert.Null(await DnsRestore.InspectAsync(() => Task.FromResult<IReadOnlyList<string>?>(
+            ++reads == 1 ? new[] { Adapter } : Array.Empty<string>()), _ => row));
+        Assert.Null(await DnsRestore.InspectAsync(() => Task.FromResult<IReadOnlyList<string>?>(new[] { Adapter, Adapter }), _ => row));
     }
 
     [Fact]
