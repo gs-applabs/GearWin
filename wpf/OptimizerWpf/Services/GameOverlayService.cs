@@ -5,20 +5,9 @@ using Microsoft.Diagnostics.Tracing.Session;
 
 namespace OptimizerWpf.Services
 {
-    // ΝΕΟ - roadmap "FPS/in-game overlay ως επέκταση του Widget Επιφάνειας Εργασίας" (ρητό αίτημα
-    // χρήστη). Ίδιο ETW μοτίβο με το NetworkTrafficService (TraceEventSession, MIT, ήδη dependency) -
-    // εδώ ενεργοποιείται ο provider "Microsoft-Windows-DXGI" (system-wide, manifest-based, ΟΧΙ kernel
-    // provider) και μετράται ο ρυθμός events "Present" ανά PID.
-    //
-    // ΣΗΜΕΙΩΣΗ ΕΙΛΙΚΡΙΝΕΙΑΣ (ίδιο πνεύμα με το NetworkTrafficService's kernel-logger note και το
-    // FileShredderService's SSD wear-leveling note): αυτό ΔΕΝ είναι ένα πλήρες PresentMon-equivalent
-    // (κανένα frame-pacing/latency ανάλυση, καμία γνώση για το ακριβές schema του κάθε DXGI event
-    // version) - μετράει ΜΟΝΟ το πλήθος events που περιέχουν "Present" στο όνομά τους για το
-    // συγκεκριμένο PID μέσα σε κάθε παράθυρο ενός δευτερολέπτου, μέσω των ΓΕΝΙΚΩΝ πεδίων TraceEvent
-    // (ProcessID/EventName - διαθέσιμα για ΚΑΘΕ manifest-based provider, χωρίς να χρειάζεται
-    // strongly-typed parser γι' αυτόν συγκεκριμένα). Καλή προσέγγιση για παιχνίδια DXGI (D3D11/D3D12,
-    // η συντριπτική πλειοψηφία σήμερα)· παιχνίδια OpenGL/Vulkan ΔΕΝ περνούν από DXGI Present και δεν θα
-    // μετρηθούν - εμφανίζεται ρητά "--" αντί για ψευδή τιμή όταν δεν έρχονται events.
+    // Existing foreground widget ETW owner. Counts only observed ordinary
+    // DXGI Present_Start calls and measures timestamp intervals for one
+    // unambiguous swap chain. Not displayed frames, latency or verified FPS.
     public static class GameOverlayService
     {
         private const string DxgiProviderName = "Microsoft-Windows-DXGI";
@@ -29,7 +18,7 @@ namespace OptimizerWpf.Services
         private static int _targetPid;
         private sealed class FrameWindow
         {
-            internal long Count;
+            internal readonly GamePresentWindow Observations = new();
             internal long Started = Environment.TickCount64;
         }
         private static FrameWindow? _frames;
@@ -82,6 +71,7 @@ namespace OptimizerWpf.Services
         public static bool IsRunning { get => _isRunning; private set => _isRunning = value; }
         public static string? LastError { get; private set; }
         public static int? LastFps { get; private set; }
+        private static GamePresentWindow.Observation? _lastPresent;
 
         [DllImport("user32.dll")] private static extern IntPtr GetForegroundWindow();
         [DllImport("user32.dll")] private static extern bool GetWindowRect(IntPtr hWnd, out RECT rect);
@@ -140,6 +130,7 @@ namespace OptimizerWpf.Services
                 var frames = new FrameWindow();
                 _frames = frames;
                 LastFps = null;
+                _lastPresent = null;
 
                 try
                 {
@@ -187,26 +178,27 @@ namespace OptimizerWpf.Services
 
         private static void OnEvent(Microsoft.Diagnostics.Tracing.TraceEvent data, int targetPid, FrameWindow frames)
         {
-            // ΔΙΟΡΘΩΣΗ - ένα μεμονωμένο event με απρόσμενο/ασύμβατο schema (π.χ. σε νεότερη/παλαιότερη
-            // έκδοση του DXGI manifest από αυτή που αναμένεται) θα πετούσε exception ΕΔΩ, το οποίο θα
-            // "σκότωνε" ΟΛΟΚΛΗΡΟ το session.Source.Process() loop στο thread του (βλ. Start() - το μόνο
-            // "δίχτυ ασφαλείας" εκεί είναι ένα σιωπηλό try/catch γύρω από ΟΛΟΚΛΗΡΟ το Process(), δεν
-            // ξαναρχίζει) - μόνιμη, σιωπηλή παύση της μέτρησης FPS από το πρώτο τέτοιο event και μετά.
+            if (data.ProcessID != targetPid || !string.Equals(data.ProviderName, DxgiProviderName, StringComparison.OrdinalIgnoreCase)) return;
+            int id = (int)data.ID;
+            if (id == 55) { frames.Observations.Invalidate(); return; } // separate MPO stream
+            if (id != 42) return; // never count stop/other Present-named events
             try
             {
-                if (data.ProcessID != targetPid) return;
-                if (data.EventName.IndexOf("Present", StringComparison.OrdinalIgnoreCase) < 0) return;
-                Interlocked.Increment(ref frames.Count);
+                if (data.Version != 0 ||
+                    !GamePresentWindow.TryUnsigned(data.PayloadByName("Flags"), out ulong flags) || flags > uint.MaxValue ||
+                    !GamePresentWindow.TryUnsigned(data.PayloadByName("pIDXGISwapChain"), out ulong chain))
+                { frames.Observations.Invalidate(); return; }
+                frames.Observations.Record(chain, (uint)flags, data.TimeStampRelativeMSec);
             }
-            catch { }
+            catch { frames.Observations.Invalidate(); }
         }
 
-        // Καλείται από τον DispatcherTimer του widget κάθε ~1s - μετατρέπει το τρέχον πλήθος frames σε
-        // FPS και μηδενίζει το παράθυρο μέτρησης, ίδιο μοτίβο "sample and reset" με το
-        // GpuInfoService.SampleUsagePercent.
+        // Compatibility API: this has always been an observed event rate,
+        // never a verified displayed-frame count.
         public static int? SampleFps() => SampleFps(null);
+        internal static int? SampleFps(int? expectedPid) => SamplePresent(expectedPid)?.Rate;
 
-        internal static int? SampleFps(int? expectedPid)
+        internal static GamePresentWindow.Observation? SamplePresent(int? expectedPid)
         {
             // Never wait on EnableProvider/Dispose from a dispatcher tick.
             if (!Monitor.TryEnter(Lock)) return null;
@@ -216,11 +208,12 @@ namespace OptimizerWpf.Services
                     (expectedPid.HasValue && expectedPid.Value != _targetPid)) return null;
                 var now = Environment.TickCount64;
                 var elapsed = now - frames.Started;
-                if (elapsed < 500) return LastFps;
-                var count = Interlocked.Exchange(ref frames.Count, 0);
+                if (elapsed < 500) return _lastPresent;
+                if (!frames.Observations.TryTake(elapsed, out var observation)) return null;
                 frames.Started = now;
-                LastFps = Rate(count, elapsed);
-                return LastFps;
+                _lastPresent = observation;
+                LastFps = observation?.Rate;
+                return observation;
             }
             finally { Monitor.Exit(Lock); }
         }
@@ -253,6 +246,7 @@ namespace OptimizerWpf.Services
             _frames = null;
             IsRunning = false;
             LastFps = null;
+            _lastPresent = null;
         }
     }
 }

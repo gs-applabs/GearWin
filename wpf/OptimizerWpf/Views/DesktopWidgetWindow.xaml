@@ -72,12 +72,22 @@
                 <TextBlock Grid.Column="1" x:Name="TxtGpuVoltage" Text="--" FontWeight="SemiBold" Foreground="{DynamicResource TextBrush}"/>
             </Grid>
             <Grid Grid.Row="6" x:Name="RowFps" Margin="0,0,0,8" Visibility="Collapsed">
-                <Grid.RowDefinitions><RowDefinition Height="Auto"/><RowDefinition Height="Auto"/><RowDefinition Height="Auto"/></Grid.RowDefinitions>
+                <Grid.RowDefinitions><RowDefinition Height="Auto"/><RowDefinition Height="Auto"/><RowDefinition Height="Auto"/><RowDefinition Height="Auto"/></Grid.RowDefinitions>
                 <Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
-                <TextBlock Text="DXGI Present/s" TextWrapping="Wrap" Foreground="{DynamicResource SubTextBrush}" ToolTip="{tr:Tr Visual_PresentHistory}"/>
+                <TextBlock Text="DXGI Present_Start/s" TextWrapping="Wrap" Foreground="{DynamicResource SubTextBrush}" ToolTip="{tr:Tr Visual_PresentHistory}"/>
                 <TextBlock Grid.Column="1" x:Name="TxtFps" Text="--" FontWeight="SemiBold" Foreground="{DynamicResource TextBrush}" AutomationProperties.Name="{tr:Tr Visual_PresentHistory}"/>
                 <views:HardwareSparkline x:Name="TrendPresentRate" Grid.Row="1" Grid.ColumnSpan="2" Height="30" IsEventRate="True" LineBrush="{DynamicResource CardTitleTextBrush}" ToolTip="{tr:Tr Visual_PresentHistory}" AutomationProperties.Name="{tr:Tr Visual_PresentHistory}" SnapsToDevicePixels="True"/>
                 <TextBlock x:Name="TxtPresentScale" Grid.Row="2" Grid.ColumnSpan="2" Style="{StaticResource SubTextStyle}" FontSize="10" HorizontalAlignment="Right" Text="0–60/s"/>
+                <StackPanel Grid.Row="3" Grid.ColumnSpan="2" Margin="0,6,0,0" ToolTip="{tr:Tr GamePresent_Scope}">
+                    <TextBlock Text="{tr:Tr GamePresent_Title}" Style="{StaticResource SubTextStyle}" TextWrapping="Wrap"/>
+                    <Grid Margin="0,4,0,0">
+                        <Grid.ColumnDefinitions><ColumnDefinition/><ColumnDefinition/><ColumnDefinition/></Grid.ColumnDefinitions>
+                        <StackPanel><TextBlock Text="P50" Style="{StaticResource SubTextStyle}"/><TextBlock x:Name="TxtPresentP50" Text="—" FontWeight="SemiBold" Foreground="{DynamicResource TextBrush}"/></StackPanel>
+                        <StackPanel Grid.Column="1"><TextBlock Text="P95" Style="{StaticResource SubTextStyle}"/><TextBlock x:Name="TxtPresentP95" Text="—" FontWeight="SemiBold" Foreground="{DynamicResource TextBrush}"/></StackPanel>
+                        <StackPanel Grid.Column="2"><TextBlock Text="MAX" Style="{StaticResource SubTextStyle}"/><TextBlock x:Name="TxtPresentMax" Text="—" FontWeight="SemiBold" Foreground="{DynamicResource TextBrush}"/></StackPanel>
+                    </Grid>
+                    <TextBlock x:Name="TxtPresentIntervals" Style="{StaticResource SubTextStyle}" TextWrapping="Wrap" Margin="0,3,0,0"/>
+                </StackPanel>
             </Grid>
             <TextBlock Grid.Row="7" x:Name="TxtGameName" Visibility="Collapsed" TextTrimming="CharacterEllipsis"
                        FontSize="10.5" Foreground="{DynamicResource SubTextBrush}" Margin="0,2,0,0"/>

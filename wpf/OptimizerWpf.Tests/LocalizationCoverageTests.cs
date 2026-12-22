@@ -252,6 +252,7 @@ namespace OptimizerWpf.Tests
                 ["Services/CpuBenchmarkHistoryCatalog.cs"] = 1,
                 ["Services/FrameCadenceCatalog.cs"] = 5,
                 ["Services/GpuBenchmarkCatalog.cs"] = 7,
+                ["Services/GamePresentCatalog.cs"] = 3,
                 ["Services/DiskInventoryTrendCatalog.cs"] = 4,
             };
             var root = ViewsDir();

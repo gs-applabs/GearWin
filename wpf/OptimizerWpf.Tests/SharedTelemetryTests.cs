@@ -294,7 +294,7 @@ public class SharedTelemetryTests
         Assert.DoesNotContain("GameOverlayService.Stop()", widget);
         Assert.Contains("GameOverlayService.RequestTarget(null)", widget);
         Assert.Contains("GameOverlayService.RequestTarget(game.Value.Pid)", widget);
-        Assert.Contains("GameOverlayService.SampleFps(game.Value.Pid)", widget);
+        Assert.Contains("GameOverlayService.SamplePresent(game.Value.Pid)", widget);
         var overlay = Read("Services/GameOverlayService.cs");
         Assert.Contains("if (_workerActive) return;", overlay);
         Assert.Contains("if (revision != _requestRevision) continue;", overlay);

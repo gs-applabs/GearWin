@@ -84,6 +84,7 @@ namespace OptimizerWpf.Views
             TrendPresentRate.Clear();
             TxtPresentScale.Text = "0–60/s";
             TxtFps.Text = "--";
+            RenderPresentTiming(null);
         }
 
         private async System.Threading.Tasks.Task RefreshGpuAsync()
@@ -180,8 +181,10 @@ namespace OptimizerWpf.Views
                 _lastOverlayAttempt = Environment.TickCount64;
                 GameOverlayService.RequestTarget(game.Value.Pid);
             }
-            var fps = GameOverlayService.SampleFps(game.Value.Pid);
+            var observation = GameOverlayService.SamplePresent(game.Value.Pid);
+            var fps = observation?.Rate;
             TxtFps.Text = fps?.ToString() ?? "--";
+            RenderPresentTiming(observation);
             TrendPresentRate.Push(fps);
             TxtPresentScale.Text = $"0–{TrendPresentRate.ScaleMaximum:0}/s";
         }
@@ -191,6 +194,16 @@ namespace OptimizerWpf.Views
         // με το HomeView's RefreshGpuTemperatureAsync (βλ. HomeView.xaml.cs) - Task.Run εδώ ομοίως.
         // _voltageQueryInFlight αποτρέπει επικαλυπτόμενα queries αν ο tick (1.5s) είναι πιο γρήγορος από
         // την επιστροφή του προηγούμενου query.
+        private void RenderPresentTiming(GamePresentWindow.Observation? observation)
+        {
+            static string Format(double? value) => value.HasValue ? $"{value.Value:N1} ms" : "—";
+            TxtPresentP50.Text = Format(observation?.P50);
+            TxtPresentP95.Text = Format(observation?.P95);
+            TxtPresentMax.Text = Format(observation?.Maximum);
+            TxtPresentIntervals.Text = observation is { Intervals: > 0 }
+                ? string.Format(LanguageService.T("GamePresent_Intervals"), observation.Intervals) : LanguageService.T("Opt_Unknown");
+        }
+
         private async void RefreshGpuVoltageAsync()
         {
             if (_closed || _voltageQueryInFlight || (_lastVoltageCheck != 0 && Environment.TickCount64 - _lastVoltageCheck < 3000)) return;
