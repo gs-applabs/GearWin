@@ -121,11 +121,6 @@
                 <Path x:Name="RingSegment" Data="M95,7 A88,88 0 0 1 181.663,110.281" Stroke="#FF8DEBD2" StrokeThickness="6"
                       StrokeStartLineCap="Round" StrokeEndLineCap="Round" Stretch="None" HorizontalAlignment="Stretch" VerticalAlignment="Stretch"/>
             </Grid>
-            <Ellipse x:Name="IconWell" Width="90" Height="90" Margin="0,-38,0,0" Stroke="#FF9AF3BC" StrokeThickness="1.2" IsHitTestVisible="False">
-                <Ellipse.Fill><RadialGradientBrush GradientOrigin="0.48,0.2" RadiusX="0.8" RadiusY="0.8">
-                    <GradientStop Color="#FF123D31" Offset="0"/><GradientStop Color="#FF0A1421" Offset="1"/>
-                </RadialGradientBrush></Ellipse.Fill>
-            </Ellipse>
             <Grid x:Name="IconGroup" Width="64" Height="64" HorizontalAlignment="Center" VerticalAlignment="Center" Margin="0,-38,0,0" IsHitTestVisible="False">
             <Grid.RenderTransform><TranslateTransform x:Name="IconBob"/></Grid.RenderTransform>
             <Path x:Name="ScanArrow" Data="M12,31 L32,11 52,31 M32,12 L32,51" Stroke="{Binding Foreground, ElementName=TxtCaption}" StrokeThickness="4.5" StrokeStartLineCap="Round" StrokeEndLineCap="Round" StrokeLineJoin="Round" Stretch="None"/>

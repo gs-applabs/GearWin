@@ -36,12 +36,12 @@ namespace OptimizerWpf.Views
             RefreshOutcome();
             SyncMotion();
         }
-        private readonly Brush _faceFill, _faceStroke, _trackStroke, _ringStroke, _wellFill, _wellStroke;
+        private readonly Brush _faceFill, _faceStroke, _trackStroke, _ringStroke;
         public AppUpdateScanButton()
         {
             InitializeComponent();
             _faceFill = Face.Fill; _faceStroke = Face.Stroke; _trackStroke = Track.Stroke;
-            _ringStroke = RingSegment.Stroke; _wellFill = IconWell.Fill; _wellStroke = IconWell.Stroke;
+            _ringStroke = RingSegment.Stroke;
             IsEnabledChanged += (_, _) => RefreshEnabled();
             IsVisibleChanged += (_, _) => SyncMotion();
             Loaded += (_, _) =>
@@ -114,8 +114,6 @@ namespace OptimizerWpf.Views
             Face.Stroke = hc ? SystemColors.WindowTextBrush : _faceStroke;
             Track.Stroke = hc ? SystemColors.WindowTextBrush : _trackStroke;
             RingSegment.Stroke = hc ? SystemColors.HighlightBrush : _ringStroke;
-            IconWell.Fill = hc ? SystemColors.WindowBrush : _wellFill;
-            IconWell.Stroke = hc ? SystemColors.WindowTextBrush : _wellStroke;
             Sheen.Visibility = hc ? Visibility.Collapsed : Visibility.Visible;
             TxtCaption.Foreground = hc ? SystemColors.WindowTextBrush : Brushes.White;
             OrbitTicks.Visibility = !hc && _design == UpdateDeckDesign.Orbit ? Visibility.Visible : Visibility.Collapsed;
