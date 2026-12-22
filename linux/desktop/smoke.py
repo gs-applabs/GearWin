@@ -1,28 +1,43 @@
 #!/usr/bin/env python3
-"""Actual native window and real kernel backend; no physical SMART read."""
+"""Actual installed native frontend + real kernel backend. No physical SMART read."""
 import argparse
 from pathlib import Path
 import subprocess
+import sys
 import time
 import tkinter as tk
-from gearwin import Desktop,fmt,gib
+
 def main():
     p=argparse.ArgumentParser()
-    p.add_argument("--backend",type=Path,required=True);p.add_argument("--output",type=Path,required=True)
-    a=p.parse_args();a.output.mkdir(parents=True,exist_ok=True)
-    assert fmt(0)=="0" and fmt(None)=="—" and gib(1<<30)=="1 GiB"
-    root=tk.Tk();app=Desktop(root,a.backend);deadline=time.monotonic()+50;app.refresh()
+    p.add_argument("--backend",type=Path,required=True)
+    p.add_argument("--output",type=Path,required=True)
+    p.add_argument("--capture",default="/usr/bin/import")
+    a=p.parse_args()
+    a.output.mkdir(parents=True,exist_ok=True)
+    installed=a.backend.resolve().parent.parent
+    sys.path.insert(0,str(installed))
+    import gearwin
+    assert Path(gearwin.__file__).resolve()==installed/"gearwin.py"
+    assert gearwin.fmt(0)=="0" and gearwin.fmt(None)=="—" and gearwin.gib(1<<30)=="1 GiB"
+    root=tk.Tk();app=gearwin.Desktop(root,a.backend);deadline=time.monotonic()+50;app.refresh()
     while app.future is not None and time.monotonic()<deadline:root.update();time.sleep(.04)
     assert app.future is None and app.snapshot is not None,app.status.get()
     assert app.snapshot["memory"]["totalBytes"]>0
     assert app.metrics["ram"][0].get()!="—"
-    root.update_idletasks()
-    assert app.footer.winfo_ismapped() and app.footer.winfo_y()+app.footer.winfo_height()<=root.winfo_height()
     assert app.export_button.instate(["!disabled"])
-    for dark in (True,False):
-        if app.dark!=dark:app.toggle()
-        for i,name in enumerate(("overview","storage","sensors","smart")):
-            app.tabs.select(i);root.update_idletasks();root.update();time.sleep(.2)
-            subprocess.run(["/usr/bin/import","-window",hex(root.winfo_id()),str(a.output/f"{'dark' if dark else 'light'}-{name}.png")],check=True,timeout=10)
-    app.close();print("Native Linux desktop: live backend, eight actual screenshots, clean close.")
+    for width,height in ((1080,760),(720,560)):
+        root.geometry(f"{width}x{height}")
+        for dark in (True,False):
+            if app.dark!=dark:app.toggle()
+            for i,name in enumerate(("overview","storage","sensors","smart")):
+                app.tabs.select(i);root.update_idletasks();root.update();time.sleep(.15)
+                assert app.footer.winfo_ismapped() and app.footer.winfo_rooty()+app.footer.winfo_height()<=root.winfo_rooty()+root.winfo_height()
+                canvas,frame=app.scroll_pages[i]
+                canvas.yview_moveto(0);root.update()
+                subprocess.run([a.capture,"-window",hex(root.winfo_id()),str(a.output/f"{'dark' if dark else 'light'}-{name}-{width}.png")],check=True,timeout=10)
+                canvas.yview_moveto(1);root.update()
+                assert canvas.yview()[1] >= .99
+                assert frame.winfo_height()>=frame.winfo_reqheight()
+                canvas.yview_moveto(0)
+    app.close();print("Installed native Linux GUI: live backend, sixteen native screenshots, scrolling and clean close.")
 if __name__=="__main__":main()

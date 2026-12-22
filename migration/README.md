@@ -70,7 +70,7 @@ sudo apt install ./build/linux-desktop/gearwin-linux_0.7.0~dev1_amd64.deb
 /opt/gearwin-linux/gearwin-linux
 ```
 
-A relocatable tar.gz is also generated; it requires Python 3/Tk and the platform libraries of the self-contained Linux x64 .NET runtime. Optional SMART requires separately installed smartmontools. Remove with `sudo apt remove gearwin-linux`. GitHub native GUI tests run under Xvfb on Ubuntu 22.04 and 24.04 with actual local kernel observations. Not full Windows feature parity, all-distro acceptance, physical SMART or release certification.
+A relocatable tar.gz is also generated; it requires Python 3/Tk and the platform libraries of the self-contained Linux x64 .NET runtime. Optional SMART requires separately installed smartmontools. Remove with `sudo apt remove gearwin-linux`. GitHub native GUI tests run under Xvfb on Ubuntu 22.04 and 24.04 with actual local kernel observations, installed frontend and 16 screenshots per environment. Six additional distro-userland lanes (Debian 12/13, Fedora 42, Arch, openSUSE, Alpine) build native glibc or musl portable packages and run the same actual GUI smoke without privileged containers or host device mounts. Container lanes share the Ubuntu runner kernel; certification requires successful runs and visual review. Not full Windows feature parity, physical SMART or release certification.
 
 ## Windows graphical planning
 

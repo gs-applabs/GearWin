@@ -50,7 +50,7 @@ class Desktop:
         self.style=ttk.Style(root);self.style.theme_use("clam");self.theme()
         self.status=tk.StringVar(value="Ready — no measurement yet")
         self.scope=tk.StringVar(value="Explicit observations only. No background scan.")
-        self.device=tk.StringVar();self.metrics={};self.trees={};self.coverage={}
+        self.device=tk.StringVar();self.metrics={};self.trees={};self.coverage={};self.scroll_pages=[]
         outer=ttk.Frame(root,padding=20);outer.pack(fill="both",expand=True)
         head=ttk.Frame(outer);head.pack(fill="x")
         ttk.Label(head,text="GEARWIN  /  LINUX",style="Brand.TLabel").pack(anchor="w")
@@ -76,14 +76,21 @@ class Desktop:
             label=ttk.Label(card,textvariable=detail,style="CardMuted.TLabel",wraplength=180);label.pack(anchor="w",pady=(5,0))
             self.metrics[key]=(v,detail,bar,label)
         self.load=tk.StringVar(value="—");self.uptime=tk.StringVar(value="—")
-        for title,v in (("Load average · 1 / 5 / 15 minutes",self.load),("Uptime",self.uptime)):
-            card=ttk.Frame(page,style="Card.TFrame",padding=16);card.pack(fill="x",pady=(12,0))
-            ttk.Label(card,text=title,style="CardMuted.TLabel").pack(anchor="w")
+        summary=ttk.Frame(page);summary.pack(fill="x",pady=(12,0))
+        for i,(title,v) in enumerate((("Load average · 1 / 5 / 15 minutes",self.load),("Uptime",self.uptime))):
+            summary.columnconfigure(i,weight=1,uniform="summary")
+            card=ttk.Frame(summary,style="Card.TFrame",padding=16);card.grid(row=0,column=i,sticky="nsew",padx=(0,8 if i==0 else 0))
+            ttk.Label(card,text=title,style="CardMuted.TLabel",wraplength=240).pack(anchor="w")
             ttk.Label(card,textvariable=v,style="Value.TLabel").pack(anchor="w")
-        ttk.Label(page,textvariable=self.scope,style="Muted.TLabel",wraplength=660).pack(anchor="w",pady=12)
+        ttk.Label(page,text="Observation scope",style="Section.TLabel").pack(anchor="w",pady=(12,4))
+        scope_holder=ttk.Frame(page);scope_holder.pack(fill="both",expand=True)
+        self.scope_text=tk.Text(scope_holder,height=4,width=1,wrap="word",relief="flat",font=("Sans",10),padx=8,pady=8,highlightthickness=0,takefocus=True)
+        scroll=ttk.Scrollbar(scope_holder,orient="vertical",command=self.scope_text.yview)
+        self.scope_text.configure(yscrollcommand=scroll.set);scroll.pack(side="right",fill="y");self.scope_text.pack(side="left",fill="both",expand=True)
+        self.show_scope(self.scope.get());self.theme()
         storage=self.tab("Storage")
         self.section(storage,"blocks","Kernel block devices · capacity is not free space",("Device","Capacity","Read-only","Removable","Rotational"),(180,140,110,110,110))
-        self.section(storage,"io","Observed I/O · not a benchmark; rates are not summed",("Device","Read MiB/s","Write MiB/s"),(240,180,180))
+        self.section(storage,"io","Observed I/O · not a benchmark; rates are not summed",("Device","Read rate","Write rate"),(240,180,180))
         sensors=self.tab("Sensors")
         self.section(sensors,"thermal","Thermal zones · kernel labels, not confirmed component identities",("Zone","Kernel label","Temperature"),(180,300,160))
         self.section(sensors,"hwmon","Hardware monitor · unknown units remain raw",("Device","Driver","Channel / label","Reading"),(130,180,260,150))
@@ -122,9 +129,25 @@ class Desktop:
         self.style.map("Treeview",background=[("selected",accent)],foreground=[("selected","#ffffff")])
         self.style.configure("TCombobox",fieldbackground=card,foreground=fg,background=edge,bordercolor=edge,lightcolor=edge,darkcolor=edge,arrowcolor=fg)
         self.style.map("TCombobox",fieldbackground=[("readonly",card)],foreground=[("readonly",fg)])
+        for canvas,_ in getattr(self,"scroll_pages",[]):canvas.configure(background=bg)
+        if hasattr(self,"scope_text"):
+            self.scope_text.configure(background=card,foreground=fg,insertbackground=fg,selectbackground=accent,selectforeground="#ffffff")
+    def show_scope(self,value):
+        self.scope.set(value);self.scope_text.configure(state="normal");self.scope_text.delete("1.0","end");self.scope_text.insert("1.0",value);self.scope_text.configure(state="disabled")
     def toggle(self): self.dark=not self.dark;self.theme()
     def tab(self,title):
-        frame=ttk.Frame(self.tabs,padding=14);self.tabs.add(frame,text=title);return frame
+        shell=ttk.Frame(self.tabs,padding=14);self.tabs.add(shell,text=title)
+        canvas=tk.Canvas(shell,highlightthickness=0,borderwidth=0,takefocus=True,background=self.style.lookup("TFrame","background"))
+        scroll=ttk.Scrollbar(shell,orient="vertical",command=canvas.yview)
+        canvas.configure(yscrollcommand=scroll.set);scroll.pack(side="right",fill="y");canvas.pack(side="left",fill="both",expand=True)
+        frame=ttk.Frame(canvas);window=canvas.create_window(0,0,anchor="nw",window=frame)
+        def layout(_=None):
+            width=max(1,canvas.winfo_width());height=max(canvas.winfo_height(),frame.winfo_reqheight())
+            canvas.itemconfigure(window,width=width,height=height);canvas.configure(scrollregion=(0,0,width,height))
+        canvas.bind("<Configure>",layout);frame.bind("<Configure>",layout)
+        canvas.bind("<Button-4>",lambda e:canvas.yview_scroll(-3,"units"));canvas.bind("<Button-5>",lambda e:canvas.yview_scroll(3,"units"))
+        canvas.bind("<Up>",lambda e:canvas.yview_scroll(-1,"units"));canvas.bind("<Down>",lambda e:canvas.yview_scroll(1,"units"))
+        self.scroll_pages.append((canvas,frame));return frame
     def section(self,parent,key,title,columns,widths):
         ttk.Label(parent,text=title,style="Section.TLabel",wraplength=650).pack(anchor="w",pady=(8,0))
         coverage=tk.StringVar(value="Not observed");self.coverage[key]=coverage
@@ -147,20 +170,22 @@ class Desktop:
         v.set(fmt(n,"%") if valid else "—");d.set(detail);bar.pack_forget()
         if valid:bar.configure(value=n);bar.pack(fill="x",before=label,pady=(0,5))
     def render(self,data):
-        self.snapshot=validate(data);m=obj(data.get("memory"))
+        data=validate(data);m=obj(data.get("memory"))
         self.metric("cpu",data.get("cpuNonIdlePercent"),"Sample: "+fmt(data.get("cpuSampleMilliseconds")," ms"))
         self.metric("ram",m.get("usedPercent"),gib(m.get("availableBytes"))+" available / "+gib(m.get("totalBytes")))
         total,free=num(m.get("swapTotalBytes")),num(m.get("swapFreeBytes"))
         self.metric("swap",100*(total-free)/total if total is not None and total>0 and free is not None and 0<=free<=total else None,"No swap capacity reported" if total==0 else gib(free)+" free / "+gib(total))
         load=obj(data.get("loadAverage"));self.load.set(" / ".join(fmt(load.get(x)) for x in ("oneMinute","fiveMinutes","fifteenMinutes")))
         up=num(data.get("uptimeSeconds"));self.uptime.set(fmt(up/3600," h") if up is not None else "—")
-        self.scope.set(data.get("scope")[:2048] if isinstance(data.get("scope"),str) else "Observation scope unavailable")
+        self.show_scope(data.get("scope")[:2048] if isinstance(data.get("scope"),str) else "Observation scope unavailable")
         for key,source in (("blocks","blockDevices"),("io","diskActivity"),("thermal","thermalZones"),("hwmon","hardwareMonitor")):
             v=obj(data.get(source));self.coverage[key].set("Unavailable" if v.get("sourceReadable") is not True else "Partial observation" if v.get("incomplete") is not False else "Kernel observation returned")
         blocks=rows(obj(data.get("blockDevices")).get("devices"),128)
         self.fill("blocks",[(txt(x.get("name")),gib(x.get("capacityBytes")),flag(x.get("readOnly")),flag(x.get("removable")),flag(x.get("rotational"))) for x in blocks])
         def rate(v):
-            n=num(v);return fmt(n/1048576) if n is not None and n>=0 else "—"
+            n=num(v)
+            if n is None or n<0:return "—"
+            return fmt(n," B/s") if 0<n<10485.76 else fmt(n/1048576," MiB/s")
         self.fill("io",[(txt(x.get("device")),rate(x.get("readBytesPerSecond")),rate(x.get("writeBytesPerSecond"))) for x in rows(obj(data.get("diskActivity")).get("devices"))])
         self.fill("thermal",[(txt(x.get("zone")),txt(x.get("type")),fmt(x.get("celsius")," °C")) for x in rows(obj(data.get("thermalZones")).get("zones"),64)])
         self.fill("hwmon",[(txt(x.get("device")),txt(x.get("driverLabel")),txt(x.get("channel"))+" / "+txt(x.get("label")),fmt(x.get("value")," "+txt(x.get("unit"))) if x.get("unit") else fmt(x.get("rawValue")," raw")) for x in rows(obj(data.get("hardwareMonitor")).get("channels"),128)])
@@ -172,6 +197,7 @@ class Desktop:
         self.smart_status.set(txt(live.get("device"))+" · "+outcomes.get(live.get("status"),"Unconfirmed read outcome") if live else "No explicit SMART read requested.")
         fields=(("Protocol","protocol"),("Raw exit status","exitStatus"),("Reported pass","reportedPassed"),("Temperature °C","temperatureCelsius"),("Power-on hours","powerOnHours"),("Critical warning","criticalWarning"),("Endurance used %","percentageUsed"),("Available spare %","availableSparePercent"),("Media errors","mediaErrors"))
         self.fill("smart",[(label,flag(evidence.get(key)) if key=="reportedPassed" else txt(evidence.get(key))) for label,key in fields] if evidence else [])
+        self.snapshot=data
         self.export_button.configure(state="normal");self.status.set("Observed UTC: "+txt(data.get("capturedAtUtc")))
     def refresh(self): self.start(None)
     def read_smart(self):

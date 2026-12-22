@@ -7,6 +7,7 @@ on:
       - 'linux/desktop/**'
       - 'migration/**'
       - '.github/workflows/linux-desktop.yml'
+      - 'tools/ci/linux-desktop-distro.sh'
 permissions:
   contents: read
 jobs:
@@ -34,7 +35,7 @@ jobs:
       - name: Native desktop live observation and screenshots
         run: |
           PYTHONPATH=/opt/gearwin-linux xvfb-run -a -s '-screen 0 1280x900x24' python3 linux/desktop/smoke.py --backend /opt/gearwin-linux/backend/GearWin.Migration.Cli --output "$RUNNER_TEMP/gearwin-linux/screenshots"
-          test "$(find "$RUNNER_TEMP/gearwin-linux/screenshots" -name '*.png' | wc -l)" = 8
+          test "$(find "$RUNNER_TEMP/gearwin-linux/screenshots" -name '*.png' | wc -l)" = 16
       - name: Uninstall and verify
         run: |
           sudo dpkg -r gearwin-linux
@@ -44,5 +45,39 @@ jobs:
         with:
           name: gearwin-linux-desktop-${{ matrix.os }}
           path: ${{ runner.temp }}/gearwin-linux
+          if-no-files-found: error
+          retention-days: 30
+
+  distro-native:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - name: debian12
+            image: debian:12
+          - name: debian13
+            image: debian:13
+          - name: fedora42
+            image: fedora:42
+          - name: arch
+            image: archlinux:latest
+          - name: opensuse
+            image: opensuse/tumbleweed:latest
+          - name: alpine321
+            image: alpine:3.21
+    steps:
+      - uses: actions/checkout@v4
+      - name: Native GUI in distro userland (shared runner kernel)
+        env:
+          DISTRO_IMAGE: ${{ matrix.image }}
+        run: |
+          mkdir -p "$RUNNER_TEMP/desktop-distro"
+          docker run --rm -e GITHUB_ACTIONS=true -v "$PWD":/w -v "$RUNNER_TEMP/desktop-distro":/out "$DISTRO_IMAGE" sh /w/tools/ci/linux-desktop-distro.sh
+      - uses: actions/upload-artifact@v4
+        with:
+          name: gearwin-linux-userland-${{ matrix.name }}
+          path: ${{ runner.temp }}/desktop-distro
           if-no-files-found: error
           retention-days: 30
