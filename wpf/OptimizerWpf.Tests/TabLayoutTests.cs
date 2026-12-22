@@ -652,8 +652,8 @@ namespace OptimizerWpf.Tests
                 Assert.True(TabLayout.ApplySections(advanced, "Advanced", new HashSet<string> { "Benchmark" }));
                 var power = Assert.Single(TabLayout.RootPanel(advanced)!.Children.OfType<PowerToolsCards>());
                 var benchmarkCards = TabLayout.RootPanel(power)!.Children;
-                Assert.Equal(3, benchmarkCards.Count);
-                foreach (var key in new[] { "Page_Title", "System_Benchmark", "CpuBench_Title" })
+                Assert.Equal(5, benchmarkCards.Count);
+                foreach (var key in new[] { "Page_Title", "System_Benchmark", "CpuBench_Title", "GpuBench_Title", "FrameProbe_Title" })
                     Assert.NotNull(MainWindow.FindSearchAnchor(power, key, visibleOnly: false));
                 Assert.Null(MainWindow.FindSearchAnchor(power, "System_Startup", visibleOnly: false));
                 Assert.Null(MainWindow.FindSearchAnchor(power, "FolderLock_Title", visibleOnly: false));

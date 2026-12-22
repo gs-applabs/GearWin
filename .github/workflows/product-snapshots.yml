@@ -103,6 +103,49 @@ jobs:
                       OptimizerWpf.Views.OptimizationView.AppScan.End();rows.Clear();foreach(var row in prior)rows.Add(row);
                   }
               }
+              static void CaptureBenchmarks(MainWindow window,string output,int theme)
+              {
+                  window.SelectTab("Health#1");Pump(800);
+                  var power=Find<PowerToolsCards>(window) ?? throw new Exception("Benchmark controls not mounted");
+                  var root=TabLayout.RootPanel(power) ?? throw new Exception("Benchmark root missing");
+                  if(root.Children.Count!=5)throw new Exception("Benchmark card routing mismatch");
+                  void Shot(int index,string state)
+                  {
+                      var card=(FrameworkElement)root.Children[index];
+                      card.BringIntoView();Pump(200);window.UpdateLayout();card.UpdateLayout();
+                      int w=(int)Math.Ceiling(card.ActualWidth),h=(int)Math.Ceiling(card.ActualHeight);
+                      if(w<160||h<80)throw new Exception("Benchmark card clipped.");
+                      var bitmap=new RenderTargetBitmap(w,h,96,96,PixelFormats.Pbgra32);
+                      bitmap.Render(card);
+                      var png=new PngBitmapEncoder();png.Frames.Add(BitmapFrame.Create(bitmap));
+                      using var stream=File.Create(Path.Combine(output,$"{theme}-benchmark-{state}.png"));png.Save(stream);
+                  }
+                  Shot(1,"disk-idle");Shot(2,"cpu-idle");Shot(3,"gpu-idle");Shot(4,"wpf-idle");
+                  // Actual application controls with TEST-ONLY values, explicitly marked
+                  // in the capture; no native benchmark, sensor or production state is invoked.
+                  var flags=System.Reflection.BindingFlags.NonPublic|System.Reflection.BindingFlags.Static;
+                  var metrics=typeof(PowerToolsCards).GetMethod("ShowBenchmarkMetrics",flags)!;
+                  var bars=typeof(PowerToolsCards).GetMethod("AppendBenchmarkBars",flags)!;
+                  var panels=new[]{"CpuBenchmarkVisual","GpuBenchmarkVisual","FrameBenchmarkVisual"};
+                  for(int i=0;i<panels.Length;i++)
+                  {
+                      var panel=(System.Windows.Controls.StackPanel)power.FindName(panels[i]);
+                      try
+                      {
+                          if(i<2)
+                          {
+                              metrics.Invoke(null,new object[]{panel,new (string,string)[]{("128.0","MiB/s"),("0.250","s"),("52","max °C")}});
+                              bars.Invoke(null,new object[]{panel,"MiB/s",new (string,double)[]{("Fixture A",96),("Fixture B",128)}});
+                          }
+                          else bars.Invoke(null,new object[]{panel,"ms",new (string,double)[]{("P50",16.7),("P95",22.4),("Max",35.1)}});
+                          var notice=new System.Windows.Controls.TextBlock{Text="CI FIXTURE — NOT A MEASUREMENT",TextWrapping=TextWrapping.Wrap,FontWeight=FontWeights.Bold};
+                          notice.SetResourceReference(System.Windows.Controls.TextBlock.ForegroundProperty,"TextBrush");
+                          panel.Children.Insert(0,notice);
+                          Shot(i+2,new[]{"cpu-fixture","gpu-fixture","wpf-fixture"}[i]);
+                      }
+                      finally { panel.Children.Clear();panel.Visibility=Visibility.Collapsed; }
+                  }
+              }
               [Fact]
               public void CaptureAllMainPages()
               {
@@ -124,6 +167,7 @@ jobs:
                           {
                               if(theme==1) ThemeManager.ToggleLightDark();
                               CaptureUpdater(window,output,theme);
+                              CaptureBenchmarks(window,output,theme);
                               foreach(var tag in new[]{"Home","Bloatware","Health","Network","GamesMedia","Tweaks","System"})
                               {
                                   int count=TabLayout.SubPages(tag)?.Count ?? 1;
@@ -173,6 +217,9 @@ jobs:
           if ($files.Count -lt 24) { throw "Too few screenshots: $($files.Count)" }
           foreach ($theme in @(0,1)) { foreach ($state in @('ready','scan','update','install')) {
             if (!(Test-Path (Join-Path $src "$theme-updater-$state.png"))) { throw "Missing circular updater state: $theme/$state" }
+          } }
+          foreach ($theme in @(0,1)) { foreach ($state in @('disk-idle','cpu-idle','gpu-idle','wpf-idle','cpu-fixture','gpu-fixture','wpf-fixture')) {
+            if (!(Test-Path (Join-Path $src "$theme-benchmark-$state.png"))) { throw "Missing benchmark card: $theme/$state" }
           } }
           Add-Type -AssemblyName System.Drawing
           foreach ($file in $files) {
