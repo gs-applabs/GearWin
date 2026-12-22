@@ -157,10 +157,22 @@ public static class LinuxHealthReport
             }
             html.Append("</tbody></table></div>");
         }
+        html.Append("</section><section><h2>Selected device SMART observation</h2><p class=\"muted\">Explicit local read only. Kernel identity checked before and after the command; not a guarantee of physical identity or future reliability.</p>");
+        if (snapshot.LiveSmart is LinuxSmartReadResult live)
+        {
+            html.Append("<dl>");
+            Pair("Selected device", live.Device);
+            Pair("Observation UTC", live.ObservedAtUtc.ToUniversalTime().ToString("u", Culture));
+            Pair("Read outcome", live.Status);
+            html.Append("</dl>");
+            if (live.Evidence is LinuxSmartObservation liveEvidence) SmartDetails(liveEvidence);
+        }
+        else html.Append("<p>No explicit local SMART read requested.</p>");
         html.Append("</section><section><h2>Imported SMART report</h2><p class=\"muted\">Not a live device observation. Imported evidence is not authenticated, time-verified or matched to this host.</p>");
         if (snapshot.ImportedSmart is not LinuxSmartObservation smart)
             html.Append("<p>No SMART report imported.</p>");
-        else
+        else SmartDetails(smart);
+        void SmartDetails(LinuxSmartObservation smart)
         {
             html.Append("<p>").Append(smart.AcquisitionIncomplete ? "Acquisition incomplete (smartctl exit bits 0–2)." : "No acquisition failure indicated by exit bits 0–2.").Append("</p>");
             if (smart.FailureOrThresholdReported) html.Append("<p>Failure or threshold warning reported by smartctl.</p>");

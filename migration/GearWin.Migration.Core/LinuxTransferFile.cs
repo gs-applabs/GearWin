@@ -16,6 +16,8 @@ internal static class LinuxTransferFile
         [FieldOffset(0)] public uint Mask;
         [FieldOffset(16)] public uint Links;
         [FieldOffset(28)] public ushort Mode;
+        [FieldOffset(128)] public uint RdevMajor;
+        [FieldOffset(132)] public uint RdevMinor;
     }
 
     [DllImport("libc", EntryPoint = "statx", SetLastError = true)]
@@ -37,6 +39,19 @@ internal static class LinuxTransferFile
                 (directory || value.Links == 1);
         }
         catch (EntryPointNotFoundException) { return false; }
+    }
+
+    // Same statx ABI already used for copy safety. Do not follow a /dev symlink.
+    internal static (uint Major, uint Minor)? BlockIdentity(string path)
+    {
+        if (!Supported) return null;
+        try
+        {
+            return Stat(AtFdcwd, path, AtSymlinkNofollow | AtNoAutomount, 1, out var value) == 0 &&
+                (value.Mask & 1) != 0 && (value.Mode & TypeMask) == 0x6000
+                ? (value.RdevMajor, value.RdevMinor) : null;
+        }
+        catch (EntryPointNotFoundException) { return null; }
     }
 
     internal static FileStream OpenRegularRead(string path)

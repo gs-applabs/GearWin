@@ -46,7 +46,11 @@ public static class LinuxSmartEvidence
         return result.ToString();
     }
 
-    public static LinuxSmartObservation Parse(string json)
+    public static LinuxSmartObservation Parse(string json) => ParseCore(json, null);
+
+    internal static LinuxSmartObservation ParseSelectedDevice(string json, string expectedPath) => ParseCore(json, expectedPath);
+
+    private static LinuxSmartObservation ParseCore(string json, string? expectedPath)
     {
         ArgumentNullException.ThrowIfNull(json);
         if (json.Length > MaxCharacters) throw new ArgumentException("SMART report exceeds input limit.");
@@ -61,6 +65,12 @@ public static class LinuxSmartEvidence
         var status = Number(Get(root, "smartctl"), "exit_status", 0, 255)
             ?? throw new ArgumentException("Missing or invalid smartctl exit status.");
         var device = Get(root, "device");
+        if (expectedPath != null)
+        {
+            var reportedName = Get(device, "name");
+            if (reportedName.ValueKind != JsonValueKind.String || reportedName.GetString() != expectedPath)
+                throw new ArgumentException("Selected device identity was not confirmed by smartctl.");
+        }
         var protocol = Get(device, "protocol");
         string? kind = protocol.ValueKind == JsonValueKind.String ? protocol.GetString() switch
         { "ATA" => "ATA", "SCSI" => "SCSI", "NVMe" => "NVMe", _ => null } : null;

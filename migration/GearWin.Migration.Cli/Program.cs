@@ -123,7 +123,8 @@ try
                 }
                 finally { Console.CancelKeyPress -= handler; }
             }
-        case ["health"] or ["health", "--html"] or ["health", "--smart-stdin"] or ["health", "--smart-stdin", "--html"]:
+        case ["health"] or ["health", "--html"] or ["health", "--smart-stdin"] or ["health", "--smart-stdin", "--html"] or
+             ["health", "--smart-device", _] or ["health", "--smart-device", _, "--html"]:
             using (var cancellation = new CancellationTokenSource())
             {
                 ConsoleCancelEventHandler handler = (_, e) => { e.Cancel = true; cancellation.Cancel(); };
@@ -132,10 +133,12 @@ try
                 {
                     var imported = args.Contains("--smart-stdin", StringComparer.Ordinal)
                         ? LinuxSmartEvidence.Parse(await LinuxSmartEvidence.ReadBoundedAsync(Console.In, cancellation.Token)) : null;
-                    var observation = (await LinuxHealthDiagnostics.CaptureAsync(cancellation.Token)) with { ImportedSmart = imported };
+                    var live = args.Length >= 3 && args[1] == "--smart-device"
+                        ? await LinuxSmartReader.ReadAsync(args[2], cancellation.Token) : null;
+                    var observation = (await LinuxHealthDiagnostics.CaptureAsync(cancellation.Token)) with { ImportedSmart = imported, LiveSmart = live };
                     if (args.Contains("--html", StringComparer.Ordinal)) Console.WriteLine(LinuxHealthReport.Render(observation));
                     else WriteJson(observation);
-                    return 0;
+                    return live != null && live.Status != "ReportReturned" ? 3 : 0;
                 }
                 catch (OperationCanceledException) when (cancellation.IsCancellationRequested) { return 3; }
                 finally { Console.CancelKeyPress -= handler; }
@@ -255,7 +258,7 @@ static void PrintUsage(TextWriter output)
 {
     output.WriteLine("GearWin Migration — package inventory and installation preview");
     output.WriteLine("  inspect");
-    output.WriteLine("  health [--smart-stdin] [--html] (Linux only; optional imported smartctl JSON from stdin)");
+    output.WriteLine("  health [--smart-stdin | --smart-device <whole-device-name>] [--html] (Linux only; explicit SMART observation)");
     output.WriteLine("  inventory [--machine] [--portable-folder <folder>] [--selected-exe <file.exe> ...] (Windows only; names only; --machine needs administrator rights)");
     output.WriteLine("  preflight <source-folder> <destination-folder>");
     output.WriteLine("  copy-files <source-folder> <destination-folder> --confirm-copy (Windows or Linux x64 with statx; new folder only)");
