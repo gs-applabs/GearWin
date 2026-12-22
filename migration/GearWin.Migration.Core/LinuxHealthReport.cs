@@ -34,7 +34,7 @@ public static class LinuxHealthReport
             .grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,240px),1fr));gap:16px;margin:20px 0}
             section{background:var(--card);border:1px solid var(--line);border-radius:14px;padding:20px;overflow-wrap:anywhere}
             .value{font-size:2rem;font-weight:650;font-variant-numeric:tabular-nums}.muted{color:var(--muted)}
-            meter{width:100%;height:18px;accent-color:var(--accent)}dl{margin:.5em 0}dt{color:var(--muted)}dd{margin:0 0 .6em;font-weight:600}
+            meter{width:100%;height:18px;accent-color:var(--accent)}.io-rate{display:block;min-width:100px;margin-top:3px;height:12px}.io-value{font-variant-numeric:tabular-nums}dl{margin:.5em 0}dt{color:var(--muted)}dd{margin:0 0 .6em;font-weight:600}
             table{border-collapse:collapse;width:100%;text-align:left}th,td{padding:10px 6px;border-bottom:1px solid var(--line);vertical-align:top}
             .scroll{overflow-x:auto}footer{margin-top:20px;color:var(--muted)}@media print{main{padding:0}section{break-inside:avoid}}
             </style></head><body><main>
@@ -122,12 +122,39 @@ public static class LinuxHealthReport
         if (io.Devices.Count == 0) html.Append("<p>No comparable device observations available.</p>");
         else
         {
-            static string Rate(double? value) => value is double v && double.IsFinite(v) && v >= 0
-                ? N(v / 1048576d, " MiB/s") : "Unavailable";
+            var rows = io.Devices.Take(LinuxBlockInventory.MaxDevices).ToArray();
+            static bool ValidRate(double? v) => v is double n && double.IsFinite(n) && n >= 0;
+            double maximum = rows.SelectMany(row => new[] { row.ReadBytesPerSecond, row.WriteBytesPerSecond })
+                .Where(ValidRate).Select(v => v!.Value).DefaultIfEmpty(0d).Max();
+            static string Rate(double v) => v == 0 ? "0 MiB/s" :
+                v < 10485.76 ? v.ToString("0.##", Culture) + " B/s" : N(v / 1048576d, " MiB/s");
+            if (maximum > 0) html.Append("<p class=\"muted\">Shared read/write scale: 0 to ")
+                .Append(E(Rate(maximum))).Append(" (maximum observed, not device capability).</p>");
+            else html.Append("<p class=\"muted\">No positive observed rate for a shared scale.</p>");
+            void RateCell(double? value, string label)
+            {
+                html.Append("<td>");
+                if (!ValidRate(value)) html.Append("Unavailable");
+                else
+                {
+                    double v = value!.Value;
+                    html.Append("<span class=\"io-value\">").Append(E(Rate(v))).Append("</span>");
+                    if (maximum > 0)
+                        html.Append("<meter class=\"io-rate\" min=\"0\" max=\"")
+                            .Append(maximum.ToString("R", Culture)).Append("\" value=\"")
+                            .Append(v.ToString("R", Culture)).Append("\" aria-label=\"")
+                            .Append(E(label)).Append("\"></meter>");
+                }
+                html.Append("</td>");
+            }
             html.Append("<div class=\"scroll\"><table><thead><tr><th scope=\"col\">Kernel device</th><th scope=\"col\">Read</th><th scope=\"col\">Write</th></tr></thead><tbody>");
-            foreach (var device in io.Devices.Take(LinuxDiskActivity.MaxRows))
-                html.Append("<tr><td>").Append(E(device.Device)).Append("</td><td>").Append(E(Rate(device.ReadBytesPerSecond)))
-                    .Append("</td><td>").Append(E(Rate(device.WriteBytesPerSecond))).Append("</td></tr>");
+            foreach (var device in rows)
+            {
+                html.Append("<tr><td>").Append(E(device.Device)).Append("</td>");
+                RateCell(device.ReadBytesPerSecond, device.Device + " read rate");
+                RateCell(device.WriteBytesPerSecond, device.Device + " write rate");
+                html.Append("</tr>");
+            }
             html.Append("</tbody></table></div>");
         }
         html.Append("</section><section><h2>Imported SMART report</h2><p class=\"muted\">Not a live device observation. Imported evidence is not authenticated, time-verified or matched to this host.</p>");

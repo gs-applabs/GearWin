@@ -131,7 +131,7 @@ try
                 try
                 {
                     var imported = args.Contains("--smart-stdin", StringComparer.Ordinal)
-                        ? LinuxSmartEvidence.Parse(LinuxSmartEvidence.ReadBounded(Console.In)) : null;
+                        ? LinuxSmartEvidence.Parse(await LinuxSmartEvidence.ReadBoundedAsync(Console.In, cancellation.Token)) : null;
                     var observation = (await LinuxHealthDiagnostics.CaptureAsync(cancellation.Token)) with { ImportedSmart = imported };
                     if (args.Contains("--html", StringComparer.Ordinal)) Console.WriteLine(LinuxHealthReport.Render(observation));
                     else WriteJson(observation);

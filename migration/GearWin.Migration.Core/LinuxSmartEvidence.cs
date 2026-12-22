@@ -30,6 +30,22 @@ public static class LinuxSmartEvidence
         return result.ToString();
     }
 
+    public static async Task<string> ReadBoundedAsync(TextReader reader, CancellationToken ct)
+    {
+        ArgumentNullException.ThrowIfNull(reader);
+        var result = new System.Text.StringBuilder();
+        char[] chunk = new char[4096];
+        int n;
+        while ((n = await reader.ReadAsync(chunk.AsMemory(0, Math.Min(chunk.Length, MaxCharacters - result.Length + 1)), ct)) != 0)
+        {
+            ct.ThrowIfCancellationRequested();
+            if (n > MaxCharacters - result.Length) throw new IOException("SMART report exceeds input limit.");
+            result.Append(chunk, 0, n);
+        }
+        ct.ThrowIfCancellationRequested();
+        return result.ToString();
+    }
+
     public static LinuxSmartObservation Parse(string json)
     {
         ArgumentNullException.ThrowIfNull(json);

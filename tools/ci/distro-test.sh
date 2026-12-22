@@ -37,6 +37,8 @@ dotnet run --project migration/GearWin.Migration.Cli -c Release -- health > /tmp
 python3 -c 'import json; d=json.load(open("/tmp/health.json")); assert d["schemaVersion"] == 1 and d["memory"]["totalBytes"] > 0 and d["uptimeSeconds"] >= 0 and d["loadAverage"] is not None'
 dotnet run --project migration/GearWin.Migration.Cli -c Release -- health --html > /tmp/health.html
 python3 -c 's=open("/tmp/health.html").read(); assert "<!doctype html>" in s and "Thermal zones" in s and "<script" not in s'
+printf '%s\n' '{"json_format_version":[1,0],"smartctl":{"exit_status":2},"device":{"protocol":"NVMe","name":"/dev/ci-fixture"},"serial_number":"CI_PRIVATE_SERIAL","smart_status":{"passed":true},"nvme_smart_health_information_log":{"percentage_used":121,"media_errors":0}}' | dotnet run --project migration/GearWin.Migration.Cli -c Release -- health --smart-stdin --html > /tmp/health-smart-fixture.html
+python3 -c 's=open("/tmp/health-smart-fixture.html").read(); assert "Acquisition incomplete" in s and "121%" in s and "Not a live device observation" in s and "CI_PRIVATE_SERIAL" not in s'
 # Headless containers have no desktop apps: add one known .desktop entry and require the inventory to find exactly it.
 mkdir -p /usr/share/applications
 printf '%s

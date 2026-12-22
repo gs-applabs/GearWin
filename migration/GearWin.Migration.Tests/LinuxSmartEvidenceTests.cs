@@ -56,6 +56,14 @@ public sealed class LinuxSmartEvidenceTests
     }
 
     [Fact]
+    public async Task AsyncImportIsBoundedAndHonorsCancellation()
+    {
+        await Assert.ThrowsAnyAsync<OperationCanceledException>(() => LinuxSmartEvidence.ReadBoundedAsync(new StringReader("input"), new CancellationToken(true)));
+        await Assert.ThrowsAsync<IOException>(() => LinuxSmartEvidence.ReadBoundedAsync(new StringReader(new string('x', LinuxSmartEvidence.MaxCharacters+1)), CancellationToken.None));
+        Assert.Equal("{}", await LinuxSmartEvidence.ReadBoundedAsync(new StringReader("{}"), CancellationToken.None));
+    }
+
+    [Fact]
     public void ImportIsBoundedAndHtmlDoesNotTreatPartialReportAsHealthCertification()
     {
         Assert.Throws<IOException>(() => LinuxSmartEvidence.ReadBounded(new StringReader(new string('x', LinuxSmartEvidence.MaxCharacters+1))));

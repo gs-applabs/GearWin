@@ -46,6 +46,23 @@ public sealed class LinuxDiskActivityTests
     }
 
     [Fact]
+    public void SharedRateScaleKeepsZeroAndUnknownSeparate()
+    {
+        var snapshot = new LinuxHealthSnapshot(1, DateTimeOffset.UtcNow, "fixture", null, 500,
+            new(null, null, null, null), null, null, new(false, true, Array.Empty<LinuxThermalZone>()))
+        {
+            DiskActivity = new(true, true, 500, new LinuxDiskRate[]
+            { new("a", 8, 0, 2048, 0), new("b", 8, 1, 512, null) })
+        };
+        var html = LinuxHealthReport.Render(snapshot);
+        Assert.Contains("max=\"2048\" value=\"2048\"", html);
+        Assert.Contains("max=\"2048\" value=\"512\"", html);
+        Assert.Contains("max=\"2048\" value=\"0\"", html);
+        Assert.DoesNotContain("b write rate", html);
+        Assert.Contains("512 B/s", html);
+    }
+
+    [Fact]
     public void BoundedRowsAndHtmlReportDiscloseScope()
     {
         var many = LinuxDiskActivity.Parse(string.Join("\n", Enumerable.Range(0, LinuxDiskActivity.MaxRows + 1)
@@ -62,6 +79,9 @@ public sealed class LinuxDiskActivityTests
         Assert.Contains("1 MiB/s", html);
         Assert.Contains("test&lt;disk&gt;", html);
         Assert.Contains("Not a benchmark", html);
+        Assert.Contains("Shared read/write scale: 0 to 1 MiB/s", html);
+        Assert.Contains("max=\"1048576\" value=\"1048576\"", html);
+        Assert.DoesNotContain("test&lt;disk&gt; write rate", html);
         Assert.Contains("Unavailable", html);
     }
 }
