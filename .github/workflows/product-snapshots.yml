@@ -306,10 +306,13 @@ jobs:
                   list.ItemsSource=Array.Empty<GameProviderGroupVm>();
                   void Shot(string state)
                   {
-                      card.Measure(new Size(920,double.PositiveInfinity));
-                      card.Arrange(new Rect(0,0,920,card.DesiredSize.Height));
-                      card.UpdateLayout();
-                      SaveDeck(card,Path.Combine(output,$"{theme}-games-library-{state}.png"));
+                      foreach(int width in new[]{920,440})
+                      {
+                          card.Measure(new Size(width,double.PositiveInfinity));
+                          card.Arrange(new Rect(0,0,width,card.DesiredSize.Height));
+                          card.UpdateLayout();
+                          SaveDeck(card,Path.Combine(output,width==920 ? $"{theme}-games-library-{state}.png" : $"{theme}-games-library-{state}-narrow.png"));
+                      }
                   }
                   Shot("empty");
                   empty.Visibility=Visibility.Collapsed;
@@ -332,6 +335,9 @@ jobs:
                   var snapshot=new GameLibraryService.LibraryScan(groups.Select(g=>g.Selected.Entry).ToArray(),new[]{"Epic","Xbox"});
                   typeof(GamesMediaView).GetMethod("RenderProviderCounts",System.Reflection.BindingFlags.NonPublic|System.Reflection.BindingFlags.Instance)!.Invoke(view,new object[]{snapshot});
                   Shot("populated");
+                  ((System.Windows.Controls.CheckBox)view.FindName("ChkGameGrid")).IsChecked=false;
+                  typeof(GamesMediaView).GetMethod("ApplyLibraryLayout",System.Reflection.BindingFlags.NonPublic|System.Reflection.BindingFlags.Instance)!.Invoke(view,null);
+                  Shot("list");
               }
               static void CaptureSharedIcons(string output,int theme)
               {
@@ -462,8 +468,10 @@ jobs:
           foreach ($theme in @(0,1)) { foreach ($width in @(820,440)) {
             if (!(Test-Path (Join-Path $src "$theme-maintenance-receipt-$width.png"))) { throw "Missing maintenance receipt: $theme/$width" }
           } }
-          foreach ($theme in @(0,1)) { foreach ($state in @('empty','populated')) {
-            if (!(Test-Path (Join-Path $src "$theme-games-library-$state.png"))) { throw "Missing game library: $theme/$state" }
+          foreach ($theme in @(0,1)) { foreach ($state in @('empty','populated','list')) {
+            foreach ($suffix in @('','-narrow')) {
+              if (!(Test-Path (Join-Path $src "$theme-games-library-$state$suffix.png"))) { throw "Missing game library: $theme/$state$suffix" }
+            }
           } }
           foreach ($theme in @(0,1)) {
             if (!(Test-Path (Join-Path $src "$theme-shared-vector-icons.png"))) { throw "Missing icon sheet: $theme" }

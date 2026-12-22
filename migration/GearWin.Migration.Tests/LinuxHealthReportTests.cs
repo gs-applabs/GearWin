@@ -28,8 +28,10 @@ public sealed class LinuxHealthReportTests
 
     [Theory]
     [InlineData(null)]
-    [InlineData(-1)]
-    [InlineData(101)]
+    [InlineData(-1d)]
+    [InlineData(101d)]
+    [InlineData(double.NaN)]
+    [InlineData(double.PositiveInfinity)]
     public void MissingOrInvalidCpuDoesNotProduceAMeter(double? cpu)
     {
         var html = LinuxHealthReport.Render(Sample(cpu));
