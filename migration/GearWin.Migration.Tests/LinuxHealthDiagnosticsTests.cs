@@ -39,6 +39,34 @@ public sealed class LinuxHealthDiagnosticsTests
     }
 
     [Fact]
+    public void ThermalZonesPreserveKernelLabelsAndUnknownReadings()
+    {
+        var data = LinuxHealthDiagnostics.CollectThermalZones(new[] { "thermal_zone1", "thermal_zone2", "../outside" },
+            (zone, attr) => zone == "thermal_zone1" ? (attr == "type" ? "x86_pkg_temp\n" : "42500\n") :
+                (attr == "type" ? "acpitz" : null));
+        Assert.True(data.SourceReadable);
+        Assert.True(data.Incomplete);
+        Assert.Equal(2, data.Zones.Count);
+        Assert.Equal("x86_pkg_temp", data.Zones[0].Type);
+        Assert.Equal(42.5, data.Zones[0].Celsius);
+        Assert.Null(data.Zones[1].Celsius);
+        Assert.Equal(0d, LinuxHealthDiagnostics.ParseTemperature("0"));
+        Assert.Null(LinuxHealthDiagnostics.ParseTemperature("999999999"));
+        Assert.Null(LinuxHealthDiagnostics.ParseTemperature("NaN"));
+    }
+
+    [Fact]
+    public void ThermalInventoryIsBoundedAndDoesNotInventMissingSensors()
+    {
+        var rows = LinuxHealthDiagnostics.CollectThermalZones(
+            Enumerable.Range(0, 100).Select(i => "thermal_zone" + i),
+            (_, attr) => attr == "type" ? "acpitz" : "50000");
+        Assert.Equal(LinuxHealthDiagnostics.MaxThermalZones, rows.Zones.Count);
+        Assert.True(rows.Incomplete);
+        Assert.Empty(LinuxHealthDiagnostics.CollectThermalZones(Array.Empty<string>(), (_, _) => throw new Exception()).Zones);
+    }
+
+    [Fact]
     public async Task ActualLinuxProcfsIsReadableWithoutElevation()
     {
         if (!OperatingSystem.IsLinux()) return; // Windows uses its existing native provider.
@@ -47,7 +75,8 @@ public sealed class LinuxHealthDiagnosticsTests
         Assert.True(result.Memory.TotalBytes > 0);
         Assert.True(result.UptimeSeconds >= 0);
         Assert.NotNull(result.LoadAverage);
-        Assert.InRange(result.CpuNonIdlePercent ?? 0, 0, 100);
+        if (result.CpuNonIdlePercent is double cpu) Assert.InRange(cpu, 0, 100);
+        Assert.True(result.ThermalZones.Zones.Count <= LinuxHealthDiagnostics.MaxThermalZones);
         Assert.True(result.CpuSampleMilliseconds >= 450);
     }
 

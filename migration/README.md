@@ -30,10 +30,14 @@ This finite, unprivileged command samples `/proc/stat` twice, reads memory and s
 `/proc/meminfo`, load averages and uptime. It returns JSON with explicit nulls for
 missing or invalid observations. CPU non-idle excludes idle and iowait but includes
 steal; guest counters are not added again. Memory usage is based on MemAvailable,
-not MemFree. Procfs can expose host rather than cgroup/container limits. No health
-score, physical sensor, disk-health, GUI, package mutation or full Linux desktop
-support is claimed by this command. No persistent data or configuration is changed.
-See the [kernel procfs documentation](https://docs.kernel.org/filesystems/proc.html).
+not MemFree. Procfs can expose host rather than cgroup/container limits. The
+command also observes up to 64 sysfs thermal zones, preserving kernel labels
+and unavailable values; zero zones or unreadable data do not establish safe
+temperatures. It does not infer a CPU/GPU identity, hardware health, or safe
+thermal thresholds. No disk-health, GUI, package mutation or full Linux desktop
+support is claimed. No persistent data or configuration is changed.
+See the [kernel procfs documentation](https://docs.kernel.org/filesystems/proc.html)
+and [thermal sysfs documentation](https://docs.kernel.org/driver-api/thermal/sysfs-api.html).
 
 ## Windows graphical planning
 
