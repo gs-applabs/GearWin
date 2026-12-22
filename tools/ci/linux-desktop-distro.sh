@@ -15,7 +15,7 @@ case "$ID" in
     pacman -Sy --noconfirm --needed python tk xorg-server-xvfb imagemagick curl ca-certificates bash icu openssl krb5 gcc-libs zlib ttf-dejavu ;;
   opensuse*)
     zypper --non-interactive --gpg-auto-import-keys refresh
-    zypper --non-interactive install -y python3 python3-tk xorg-x11-server ImageMagick curl ca-certificates bash libicu-devel libopenssl-devel krb5 libstdc++6 zlib dejavu-fonts ;;
+    zypper --non-interactive install -y python3 python3-tk xorg-x11-server ImageMagick curl ca-certificates bash libicu-devel libopenssl-devel krb5 libstdc++6 zlib dejavu-fonts gawk findutils ;;
   alpine)
     apk add --no-cache python3 python3-tkinter xvfb imagemagick curl ca-certificates bash icu-libs libstdc++ libgcc krb5-libs zlib openssl font-dejavu
     rid=linux-musl-x64 ;;
@@ -39,6 +39,6 @@ for n in 1 2 3 4 5; do
     sleep 1
 done
 python3 linux/desktop/smoke.py --backend /tmp/gearwin-desktop/backend/GearWin.Migration.Cli --output /out/screenshots --capture "$(command -v import)"
-test "$(find /out/screenshots -name '*.png' | wc -l)" = 24
+test "$(find /out/screenshots -name '*.png' | wc -l)" = 28
 tar -C /tmp -czf "/out/gearwin-$rid.tar.gz" gearwin-desktop
 echo "Native desktop userland smoke PASS: $PRETTY_NAME; shared runner kernel, not separate kernel certification."

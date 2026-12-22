@@ -39,6 +39,11 @@ def query_packages(backend):
     if obj(data).get("schemaVersion")!=1 or obj(data.get("profile")).get("operatingSystem")!="linux" or obj(data.get("inventory")).get("operatingSystem")!="linux":raise ValueError("Unsupported Linux package review.")
     return data
 
+def query_system(backend):
+    data=backend_json(backend,["linux-system"])
+    if obj(data).get("schemaVersion")!=1 or not isinstance(data.get("processes"),dict):raise ValueError("Unsupported Linux system review.")
+    return data
+
 def query(backend,device=None):
     if device is not None and not DEVICE.fullmatch(device): raise ValueError("Invalid whole disk.")
     args=["health"]+ (["--smart-device",device] if device else [])
@@ -50,7 +55,7 @@ class Desktop:
     def __init__(self,root,backend,provider=query):
         self.root,self.backend,self.provider=root,backend,provider
         self.executor=concurrent.futures.ThreadPoolExecutor(max_workers=1)
-        self.future=self.snapshot=self.package_snapshot=None
+        self.future=self.snapshot=self.package_snapshot=self.system_snapshot=None
         self.future_kind=None
         self.dark=True
         root.title("GearWin — Linux System Care");root.geometry("1080x760");root.minsize(720,560)
@@ -125,6 +130,19 @@ class Desktop:
         self.table(packages,"applications",("Application","Desktop identity","Version"),(220,280,140))
         network=self.tab("Network")
         self.section(network,"network","Linux interfaces · cumulative counters, not a speed test",("Interface","Type","State","Link Mbit/s","Received","Sent"),(130,100,100,130,130,130))
+        system=self.tab("System")
+        control=ttk.Frame(system);control.pack(fill="x")
+        ttk.Label(control,text="Linux system review",style="Section.TLabel").pack(side="left")
+        self.system_button=ttk.Button(control,text="Review system",command=self.scan_system,style="Accent.TButton")
+        self.system_button.pack(side="right")
+        self.system_status=tk.StringVar(value="Not reviewed. No system changes.")
+        ttk.Label(system,textvariable=self.system_status,style="Muted.TLabel",wraplength=650).pack(anchor="w",pady=8)
+        self.section(system,"processes","Processes · snapshot, not CPU utilization or a complete ranking",("PID","Name","State","Resident MiB","Threads"),(85,180,180,130,100))
+        self.section(system,"startup","XDG startup entries · launch conditions not evaluated",("Identity","Scope","Name","Hidden","Conditions"),(210,90,170,100,100))
+        self.section(system,"modules","Loaded kernel modules · not driver-update availability",("Module","Size KiB","References"),(300,140,130))
+        self.service_status=tk.StringVar(value="Service manager not reviewed")
+        ttk.Label(system,textvariable=self.service_status,style="Section.TLabel",wraplength=650).pack(anchor="w",pady=10)
+        self.table(system,"services",("Native service listing",),(720,))
     def theme(self):
         bg,card,fg,muted,accent,edge=("#101925","#1c293b","#edf4fc","#a8bfd5","#559ee7","#334963") if self.dark else ("#eef3f8","#ffffff","#142a40","#465c70","#1760ad","#cad7e4")
         self.root.configure(bg=bg)
@@ -142,7 +160,7 @@ class Desktop:
         self.style.configure("Accent.TButton",background=accent,foreground="#ffffff")
         self.style.map("Accent.TButton",background=[("active","#2366a8")])
         self.style.configure("TNotebook",background=bg,bordercolor=edge,lightcolor=edge,darkcolor=edge)
-        self.style.configure("TNotebook.Tab",background=card,foreground=fg,padding=(16,8),bordercolor=edge,lightcolor=edge,darkcolor=edge)
+        self.style.configure("TNotebook.Tab",background=card,foreground=fg,padding=(11,8),bordercolor=edge,lightcolor=edge,darkcolor=edge)
         self.style.map("TNotebook.Tab",background=[("selected",accent)],foreground=[("selected","#ffffff")])
         self.style.configure("TProgressbar",background=accent,troughcolor=edge,bordercolor=card,lightcolor=accent,darkcolor=accent)
         self.style.configure("TScrollbar",background=edge,troughcolor=card,bordercolor=edge,lightcolor=edge,darkcolor=edge,arrowcolor=muted,gripcount=0)
@@ -234,12 +252,30 @@ class Desktop:
         self.package_status.set("Distribution: "+txt(profile.get("distributionId"))+" "+txt(profile.get("distributionVersion"))+" · local metadata only"+(" · "+ " ".join(x[:240] for x in warnings if isinstance(x,str))[:300] if warnings else ""))
         self.package_snapshot=data
         self.status.set("Package review returned — local metadata only")
+    def render_system(self,data):
+        for key in ("processes","startup","modules"):
+            section=obj(data.get(key))
+            self.coverage[key].set("Unavailable" if section.get("sourceReadable") is not True else "Partial observation" if section.get("incomplete") is not False else "Observation returned")
+        def mib(v):return fmt(v/1048576) if num(v) is not None else "—"
+        self.fill("processes",[(txt(x.get("pid")),txt(x.get("name")),txt(x.get("state")),mib(x.get("residentBytes")),txt(x.get("threads"))) for x in rows(obj(data.get("processes")).get("rows"),512)])
+        self.fill("startup",[(txt(x.get("fileName")),txt(x.get("scope")),txt(x.get("name")),flag(x.get("hidden")),flag(x.get("hasDesktopConditions"))) for x in rows(obj(data.get("startup")).get("rows"),512)])
+        self.fill("modules",[(txt(x.get("name")),fmt(x.get("sizeBytes")/1024) if num(x.get("sizeBytes")) is not None else "—",txt(x.get("referenceCount"))) for x in rows(obj(data.get("modules")).get("rows"),1024)])
+        svc=obj(data.get("services"));self.service_status.set(txt(svc.get("manager"))+" · "+txt(svc.get("status")))
+        self.fill("services",[(line[:1000],) for line in (svc.get("lines") or [])[:2048] if isinstance(line,str)])
+        self.system_snapshot=data;self.system_status.set("Observed UTC: "+txt(data.get("capturedAtUtc")));self.status.set("Native system review returned")
+    def scan_system(self):
+        if self.future is not None:return
+        self.system_status.set("Reading processes, startup, modules and native service manager…")
+        self.status.set("Reading Linux system inventory…")
+        self.future_kind="system"
+        for button in (self.refresh_button,self.smart_button,self.export_button,self.package_button,self.system_button):button.configure(state="disabled")
+        self.future=self.executor.submit(query_system,self.backend);self.root.after(60,self.poll)
     def scan_packages(self):
         if self.future is not None:return
         self.package_status.set("Reviewing local package manager and desktop inventory…")
         self.status.set("Reading local package metadata…")
         self.future_kind="packages"
-        for button in (self.refresh_button,self.smart_button,self.export_button,self.package_button):button.configure(state="disabled")
+        for button in (self.refresh_button,self.smart_button,self.export_button,self.package_button,self.system_button):button.configure(state="disabled")
         self.future=self.executor.submit(query_packages,self.backend);self.root.after(60,self.poll)
     def refresh(self): self.start(None)
     def read_smart(self):
@@ -249,19 +285,21 @@ class Desktop:
         if self.future is not None:return
         self.status.set("Reading selected device…" if device else "Observing system…")
         self.refresh_button.configure(state="disabled");self.smart_button.configure(state="disabled");self.export_button.configure(state="disabled")
-        self.package_button.configure(state="disabled");self.future_kind="health"
+        self.package_button.configure(state="disabled");self.system_button.configure(state="disabled");self.future_kind="health"
         self.future=self.executor.submit(self.provider,self.backend,device);self.root.after(60,self.poll)
     def poll(self):
         if not self.future.done():self.root.after(60,self.poll);return
         try:
             if self.future_kind=="packages":self.render_packages(self.future.result())
+            elif self.future_kind=="system":self.render_system(self.future.result())
             else:self.render(self.future.result())
         except Exception:
             self.status.set("Observation unavailable — previous result, if present, is not current.")
             if self.future_kind=="packages":self.package_status.set("Review unavailable — any previous result is not current.")
+            if self.future_kind=="system":self.system_status.set("Review unavailable — any previous result is not current.")
             if self.snapshot is not None:self.export_button.configure(state="normal")
         finally:
-            self.future=None;self.future_kind=None;self.refresh_button.configure(state="normal");self.smart_button.configure(state="normal" if self.device.get() else "disabled");self.package_button.configure(state="normal");self.export_button.configure(state="normal" if self.snapshot is not None else "disabled")
+            self.future=None;self.future_kind=None;self.refresh_button.configure(state="normal");self.smart_button.configure(state="normal" if self.device.get() else "disabled");self.package_button.configure(state="normal");self.system_button.configure(state="normal");self.export_button.configure(state="normal" if self.snapshot is not None else "disabled")
     def export(self):
         if self.snapshot is None or self.future is not None:return
         path=filedialog.asksaveasfilename(defaultextension=".json",filetypes=[("JSON report","*.json")])

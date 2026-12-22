@@ -80,16 +80,16 @@ Windows-only controls are not to be presented on Linux. Preserve the Windows imp
 |---|---|---|
 | WinGet / Windows Update / Store | Distro-native package manager, Flatpak, Snap | Actual local update metadata for APT, DNF/DNF5, Pacman, Zypper, APK; detected other backends explicitly manual. No refresh/install. |
 | Registry / UWP inventory | XDG desktop entries including Flatpak/Snap exports | Existing discovery connected to native Packages tab. Not all installed CLI packages. |
-| SDIO / Windows drivers | Kernel modules, distro driver packages, fwupd | Pending native hardware/firmware review; no SDIO on Linux. |
+| SDIO / Windows drivers | Kernel modules, distro driver packages, fwupd | Loaded kernel module inventory now; firmware/driver update availability pending, no SDIO on Linux. |
 | Registry cleaner / disk cleanup | XDG and package cache review | Pending guarded scope, preview and explicit cleanup. Never edit registry on Linux. |
-| Windows Services / startup / Task Manager | systemd or OpenRC, XDG autostart, Linux processes | Pending native adapters, no Windows service commands. |
+| Windows Services / startup / Task Manager | systemd or OpenRC, XDG autostart, Linux processes | Native process snapshot, XDG startup metadata with user override/Hidden handling, systemd/OpenRC read-only service listing. No mutation; unsupported running manager explicit. |
 | Event Viewer | system journal and distro-specific logs | Pending native log review and bounded retention. |
 | DNS/network tweaks | Linux network interfaces, NetworkManager/systemd-resolved or distro equivalent | Actual interface link/counter observation now; configuration and rollback pending. No address/MAC collection. |
 | DirectX and Windows gaming | Steam/Proton, Vulkan/Mesa, native game library | Existing Proton migration core; native library and telemetry UI pending. |
 | Storage/SMART/recovery | Linux filesystems and native block devices | Existing Linux diagnostics and recovery core; graphical recovery integration pending. |
 | Windows settings tweaks | Desktop/session-specific supported controls | Pending capability review; no automatic registry or Windows API calls. |
 
-Run `linux-packages` for JSON package review. Local cache evidence may be stale or missing; raw output is not a verified list of available updates or an all-clear. No privilege elevation or package mutation. Network rows report cumulative observed byte counts, not rates. The native desktop now includes Packages and Network tabs. Full equivalence, package mutation, native localization and actual device validation remain separately gated.
+Run `linux-packages` for JSON package review. Local cache evidence may be stale or missing; raw output is not a verified list of available updates or an all-clear. No privilege elevation or package mutation. Network rows report cumulative observed byte counts, not rates. The native desktop now includes Packages, Network and System tabs. Run `linux-system` for JSON review of processes, XDG startup entries, loaded modules and the detected native service manager. A startup entry is not proof of actual launch; loaded modules are not proof of physical device health or driver update availability. Process rows are bounded observations, not a total count. Full equivalence, package mutation, native localization and actual device validation remain separately gated.
 
 ## Windows graphical planning
 

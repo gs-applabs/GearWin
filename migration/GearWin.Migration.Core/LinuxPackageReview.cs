@@ -38,6 +38,26 @@ public static partial class PackageVerifier
             .Where(line => line.Length != 0).Take(2048).ToArray();
     }
 
+    public static async Task<LinuxSystemReviewDocument> ReviewLinuxSystemAsync(CancellationToken ct = default)
+    {
+        if (!OperatingSystem.IsLinux()) throw new ArgumentException("Linux system review is Linux only.");
+        ct.ThrowIfCancellationRequested();
+        var processes = LinuxSystemInventory.Processes(ct);
+        var startup = LinuxSystemInventory.Startup(ct);
+        var modules = LinuxSystemInventory.ParseModules(LinuxHealthDiagnostics.ReadKernelText("/proc/modules",512*1024));
+        string? manager = LinuxSystemInventory.ActiveServiceManager();
+        var query = LinuxSystemInventory.ServiceQuery(manager);
+        LinuxServiceObservation services = new(manager,"No supported running service manager confirmed",[]);
+        if (query is { } plan)
+        {
+            var result = await RunQueryAsync(new Query(plan.Executable,plan.Arguments),ct,timeoutSeconds:10);
+            ct.ThrowIfCancellationRequested();
+            services = result.Output is null ? new(manager,"Service listing unavailable",[]) :
+                new(manager,"Native service-manager output (not a complete installed-unit inventory)",UpdateLines(result.Output));
+        }
+        return new(PackagePlanner.SchemaVersion,DateTimeOffset.UtcNow,processes,startup,modules,services);
+    }
+
     public static async Task<LinuxPackageReviewDocument> ReviewLinuxAsync(CancellationToken ct = default)
     {
         if (!OperatingSystem.IsLinux()) throw new ArgumentException("Linux package review is Linux only.");

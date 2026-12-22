@@ -143,6 +143,15 @@ try
                 catch (OperationCanceledException) when (cancellation.IsCancellationRequested) { return 3; }
                 finally { Console.CancelKeyPress -= handler; }
             }
+        case ["linux-system"]:
+            using (var cancellation = new CancellationTokenSource())
+            {
+                ConsoleCancelEventHandler handler = (_, e) => { e.Cancel = true; cancellation.Cancel(); };
+                Console.CancelKeyPress += handler;
+                try { WriteJson(await PackageVerifier.ReviewLinuxSystemAsync(cancellation.Token)); return 0; }
+                catch (OperationCanceledException) when (cancellation.IsCancellationRequested) { return 3; }
+                finally { Console.CancelKeyPress -= handler; }
+            }
         case ["linux-packages"]:
             using (var cancellation = new CancellationTokenSource())
             {
@@ -268,6 +277,7 @@ static void PrintUsage(TextWriter output)
     output.WriteLine("GearWin Migration — package inventory and installation preview");
     output.WriteLine("  inspect");
     output.WriteLine("  linux-packages (Linux only; desktop inventory and local package update evidence)");
+    output.WriteLine("  linux-system (Linux only; process, startup, loaded-module and service review)");
     output.WriteLine("  health [--smart-stdin | --smart-device <whole-device-name>] [--html] (Linux only; explicit SMART observation)");
     output.WriteLine("  inventory [--machine] [--portable-folder <folder>] [--selected-exe <file.exe> ...] (Windows only; names only; --machine needs administrator rights)");
     output.WriteLine("  preflight <source-folder> <destination-folder>");
