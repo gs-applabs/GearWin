@@ -247,6 +247,43 @@ namespace OptimizerWpf.Views
             _ => string.Format(LanguageService.T("Timeline_Install"), e.Text),
         };
 
+
+        private static string MetricLabel(MetricObservation metric) => metric.Metric switch
+        {
+            IncidentMetric.Cpu => "CPU",
+            IncidentMetric.Gpu => "GPU",
+            IncidentMetric.Ram => "RAM",
+            _ => LanguageService.T("Timeline_ReplayDisk") + " " + metric.Scope
+        };
+
+        // Absolute 0–100 percent, not normalized to the largest observation.
+        // Missing observations remain in the replay text and have no bar.
+        internal sealed record MetricVisual(string ObservationLabel, int Percent, string BaselineLabel,
+            Visibility BaselineVisibility, GridLength BeforeRange, GridLength Range, GridLength AfterRange);
+
+        internal static IReadOnlyList<MetricVisual> BuildMetricVisuals(IncidentEvidence evidence)
+        {
+            static GridLength Star(double value) => new(value, GridUnitType.Star);
+            var result = new List<MetricVisual>();
+            foreach (var metric in evidence.Metrics)
+            {
+                if (metric.Percent is not int percent || percent is < 0 or > 100) continue;
+                var baseline = evidence.Baselines.FirstOrDefault(b => b.Metric == metric.Metric &&
+                    string.Equals(b.Scope, metric.Scope, StringComparison.OrdinalIgnoreCase) &&
+                    b.Count >= 3 && b.Minimum >= 0 && b.Maximum <= 100 && b.Minimum <= b.Maximum &&
+                    double.IsFinite(b.Mean) && b.Mean >= b.Minimum && b.Mean <= b.Maximum);
+                string observation = $"{MetricLabel(metric)}: {percent}% · {metric.At.LocalDateTime:T}";
+                string label = baseline == null ? "" : string.Format(LanguageService.T("Timeline_ObservedBaseline"),
+                    baseline.Count, baseline.Minimum, baseline.Maximum, baseline.Mean, percent - baseline.Mean);
+                // An equal min/max is still meaningful: its precise value is
+                // shown in text, without inventing a nonzero interval width.
+                result.Add(new(observation, percent, label, baseline == null ? Visibility.Collapsed : Visibility.Visible,
+                    Star(baseline?.Minimum ?? 0), Star(baseline == null ? 0 : baseline.Maximum - baseline.Minimum),
+                    Star(baseline == null ? 100 : 100 - baseline.Maximum)));
+            }
+            return result.AsReadOnly();
+        }
+
         internal static string ReplayText(IncidentEvidence evidence)
         {
             if (evidence.Metrics.Count == 0 && evidence.Processes == null)
@@ -254,13 +291,7 @@ namespace OptimizerWpf.Views
             var lines = new List<string>();
             foreach (var metric in evidence.Metrics)
             {
-                var label = metric.Metric switch
-                {
-                    IncidentMetric.Cpu => "CPU",
-                    IncidentMetric.Gpu => "GPU",
-                    IncidentMetric.Ram => "RAM",
-                    _ => LanguageService.T("Timeline_ReplayDisk") + " " + metric.Scope
-                };
+                var label = MetricLabel(metric);
                 lines.Add($"{label}: {(metric.Percent.HasValue ? metric.Percent + "%" : "—")} · {metric.At.LocalDateTime:T}");
                 var baseline = evidence.Baselines.FirstOrDefault(b => b.Metric == metric.Metric &&
                     string.Equals(b.Scope, metric.Scope, StringComparison.OrdinalIgnoreCase));
@@ -278,20 +309,22 @@ namespace OptimizerWpf.Views
             return string.Join(Environment.NewLine, lines);
         }
 
-        private static string ReplayFor(TimelineEntry e, IncidentObservationHistory.Snapshot history, IncidentReplayArchive.Document? archive)
+        private static object Row(TimelineEntry e, IncidentObservationHistory.Snapshot history, IncidentReplayArchive.Document? archive)
         {
-            var replay = IncidentReplayArchive.Replay(history, archive, new DateTimeOffset(e.Time));
-            return (replay.Archived ? LanguageService.T("Timeline_ArchiveReplay") + "\n" : "") + ReplayText(replay.Evidence);
-        }
-
-        private static object Row(TimelineEntry e, IncidentObservationHistory.Snapshot history, IncidentReplayArchive.Document? archive) => new
-        {
-            When = e.Time.ToString("g"),
-            Label = Label(e),
-            ProblemVisibility = e.IsProblem ? Visibility.Visible : Visibility.Collapsed,
-            Suspect = e.Suspect == null ? "" : string.Format(LanguageService.T("Timeline_Suspect"), Label(e.Suspect), e.Suspect.Time.ToString("g")),
-            SuspectVisibility = e.Suspect == null ? Visibility.Collapsed : Visibility.Visible,
-            Replay = e.IsProblem ? ReplayFor(e, history, archive) : "",
+            // Use one evidence instance for the visible text and chart; no
+            // additional sampling, archive read, or causal inference.
+            var replay = e.IsProblem ? IncidentReplayArchive.Replay(history, archive, new DateTimeOffset(e.Time))
+                : (Evidence: new IncidentEvidence(Array.Empty<MetricObservation>(), null), Archived: false);
+            return new
+            {
+                When = e.Time.ToString("g"),
+                Label = Label(e),
+                ProblemVisibility = e.IsProblem ? Visibility.Visible : Visibility.Collapsed,
+                Suspect = e.Suspect == null ? "" : string.Format(LanguageService.T("Timeline_Suspect"), Label(e.Suspect), e.Suspect.Time.ToString("g")),
+                SuspectVisibility = e.Suspect == null ? Visibility.Collapsed : Visibility.Visible,
+                Replay = e.IsProblem ? (replay.Archived ? LanguageService.T("Timeline_ArchiveReplay") + "\n" : "") + ReplayText(replay.Evidence) : "",
+                MetricVisuals = BuildMetricVisuals(replay.Evidence),
+            }
         };
     }
 }

@@ -96,6 +96,46 @@ public sealed class IncidentObservationHistoryTests
         Assert.Empty(state.Capture().Before(T0).Baselines);
     }
 
+
+    [Fact]
+    public void IncidentChartUsesAbsolutePercentAndActualEarlierRange()
+    {
+        var state = new IncidentObservationHistory.State();
+        state.Record(T0.AddMinutes(-4), IncidentMetric.Cpu, 10);
+        state.Record(T0.AddMinutes(-3), IncidentMetric.Cpu, 20);
+        state.Record(T0.AddMinutes(-2), IncidentMetric.Cpu, 30);
+        state.Record(T0.AddSeconds(-5), IncidentMetric.Cpu, 80);
+        state.Record(T0.AddSeconds(-5), IncidentMetric.Gpu, 0);
+        state.Record(T0.AddSeconds(-5), IncidentMetric.Ram, null);
+        var rows = OptimizerWpf.Views.HealthTimelineWindow.BuildMetricVisuals(state.Capture().Before(T0));
+        Assert.Equal(2, rows.Count);
+        Assert.Equal(80, rows[0].Percent);
+        Assert.Equal(10d, rows[0].BeforeRange.Value);
+        Assert.Equal(20d, rows[0].Range.Value);
+        Assert.Equal(70d, rows[0].AfterRange.Value);
+        Assert.Equal(System.Windows.Visibility.Visible, rows[0].BaselineVisibility);
+        Assert.Equal(0, rows[1].Percent);
+        Assert.Equal(System.Windows.Visibility.Collapsed, rows[1].BaselineVisibility);
+    }
+
+    [Fact]
+    public void IncidentChartDoesNotInventRangeWidthOrBorrowAnotherDiskBaseline()
+    {
+        var state = new IncidentObservationHistory.State();
+        foreach (int minute in new[] { 4, 3, 2 })
+        {
+            state.Record(T0.AddMinutes(-minute), IncidentMetric.Cpu, 40);
+            state.Record(T0.AddMinutes(-minute), IncidentMetric.DiskCapacity, 20, "C:");
+        }
+        state.Record(T0.AddSeconds(-5), IncidentMetric.Cpu, 50);
+        state.Record(T0.AddSeconds(-5), IncidentMetric.DiskCapacity, 90, "D:");
+        var rows = OptimizerWpf.Views.HealthTimelineWindow.BuildMetricVisuals(state.Capture().Before(T0));
+        Assert.Equal(0d, rows[0].Range.Value);
+        Assert.Equal(System.Windows.Visibility.Visible, rows[0].BaselineVisibility);
+        Assert.NotEmpty(rows[0].BaselineLabel);
+        Assert.Equal(System.Windows.Visibility.Collapsed, rows[1].BaselineVisibility);
+    }
+
     [Fact]
     public void MissingReplayIsExplicitInsteadOfInventingMeasurements()
     {

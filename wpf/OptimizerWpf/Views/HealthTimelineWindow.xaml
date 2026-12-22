@@ -68,6 +68,30 @@
                                         <StackPanel>
                                             <TextBlock Text="{tr:Tr Timeline_ReplayScope}" TextWrapping="Wrap" FontWeight="SemiBold" Foreground="{DynamicResource TextBrush}"/>
                                             <TextBlock Text="{Binding Replay}" TextWrapping="Wrap" Style="{StaticResource SubTextStyle}" Margin="0,4,0,0"/>
+                                            <ItemsControl ItemsSource="{Binding MetricVisuals}" Margin="0,4,0,0">
+                                                <ItemsControl.ItemTemplate>
+                                                    <DataTemplate>
+                                                        <StackPanel Margin="0,6,0,2">
+                                                            <TextBlock Text="{Binding ObservationLabel}" Foreground="{DynamicResource TextBrush}" TextWrapping="Wrap"/>
+                                                            <ProgressBar Minimum="0" Maximum="100" Value="{Binding Percent, Mode=OneWay}" Height="8" Margin="0,3,0,2"
+                                                                         Background="{DynamicResource CardBorderBrush}" Foreground="{DynamicResource AccentBrush}"
+                                                                         AutomationProperties.Name="{Binding ObservationLabel}" SnapsToDevicePixels="True"/>
+                                                            <StackPanel Visibility="{Binding BaselineVisibility}" Margin="0,3,0,2">
+                                                                <TextBlock Text="{Binding BaselineLabel}" Style="{StaticResource SubTextStyle}" TextWrapping="Wrap"/>
+                                                                <Grid Height="6" Margin="0,3,0,0" SnapsToDevicePixels="True">
+                                                                    <Grid.ColumnDefinitions>
+                                                                        <ColumnDefinition Width="{Binding BeforeRange}"/>
+                                                                        <ColumnDefinition Width="{Binding Range}"/>
+                                                                        <ColumnDefinition Width="{Binding AfterRange}"/>
+                                                                    </Grid.ColumnDefinitions>
+                                                                    <Border Grid.ColumnSpan="3" Background="{DynamicResource CardBorderBrush}"/>
+                                                                    <Border Grid.Column="1" Background="{DynamicResource TextBrush}"/>
+                                                                </Grid>
+                                                            </StackPanel>
+                                                        </StackPanel>
+                                                    </DataTemplate>
+                                                </ItemsControl.ItemTemplate>
+                                            </ItemsControl>
                                         </StackPanel>
                                     </Border>
                                 </StackPanel>
