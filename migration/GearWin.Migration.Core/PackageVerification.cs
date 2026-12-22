@@ -231,7 +231,7 @@ public static partial class PackageVerifier
                 "--queryformat", "%{name}\t%{evr}\t%{arch}\n", "--", id]);
     }
 
-    private static async Task<QueryResult> RunQueryAsync(Query query, CancellationToken budget)
+    private static async Task<QueryResult> RunQueryAsync(Query query, CancellationToken budget, IReadOnlyCollection<int>? acceptedExitCodes = null, int timeoutSeconds = 5)
     {
         var start = new ProcessStartInfo(query.Executable)
         {
@@ -264,14 +264,14 @@ public static partial class PackageVerifier
         }
 
         using var timeout = CancellationTokenSource.CreateLinkedTokenSource(budget);
-        timeout.CancelAfter(TimeSpan.FromSeconds(5));
+        timeout.CancelAfter(TimeSpan.FromSeconds(timeoutSeconds));
         try
         {
             process.StandardInput.Close();
             var stdout = ReadLimitedAsync(process.StandardOutput, timeout.Token);
             var stderr = ReadLimitedAsync(process.StandardError, timeout.Token);
             await Task.WhenAll(process.WaitForExitAsync(timeout.Token), stdout, stderr);
-            if (process.ExitCode != 0 || stdout.Result is null || stderr.Result is null)
+            if (!(acceptedExitCodes?.Contains(process.ExitCode) ?? (process.ExitCode == 0)) || stdout.Result is null || stderr.Result is null)
                 return new(null, "The local package manager did not return usable metadata.");
             return new(stdout.Result);
         }

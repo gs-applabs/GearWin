@@ -27,23 +27,31 @@ def validate(v):
         raise ValueError("Unsupported diagnostic result.")
     return v
 
+def backend_json(backend,args,allowed=(0,)):
+    with tempfile.TemporaryFile() as output, tempfile.TemporaryFile() as errors:
+        p=subprocess.run([str(backend),*args],stdout=output,stderr=errors,stdin=subprocess.DEVNULL,cwd="/",timeout=40,check=False)
+        if p.returncode not in allowed: raise RuntimeError("Backend unavailable.")
+        if output.tell()>4*1024*1024: raise ValueError("Report too large.")
+        output.seek(0);return json.load(output)
+
+def query_packages(backend):
+    data=backend_json(backend,["linux-packages"])
+    if obj(data).get("schemaVersion")!=1 or obj(data.get("profile")).get("operatingSystem")!="linux" or obj(data.get("inventory")).get("operatingSystem")!="linux":raise ValueError("Unsupported Linux package review.")
+    return data
+
 def query(backend,device=None):
     if device is not None and not DEVICE.fullmatch(device): raise ValueError("Invalid whole disk.")
-    args=[str(backend),"health"]+ (["--smart-device",device] if device else [])
-    with tempfile.TemporaryFile() as output, tempfile.TemporaryFile() as errors:
-        p=subprocess.run(args,stdout=output,stderr=errors,stdin=subprocess.DEVNULL,cwd="/",timeout=40,check=False)
-        if p.returncode not in ((0,3) if device else (0,)): raise RuntimeError("Backend unavailable.")
-        if output.tell()>4*1024*1024: raise ValueError("Report too large.")
-        output.seek(0)
-        data=validate(json.load(output))
-        if device and obj(data.get("liveSmart")).get("device")!=device: raise ValueError("Device not confirmed.")
-        return data
+    args=["health"]+ (["--smart-device",device] if device else [])
+    data=validate(backend_json(backend,args,(0,3) if device else (0,)))
+    if device and obj(data.get("liveSmart")).get("device")!=device: raise ValueError("Device not confirmed.")
+    return data
 
 class Desktop:
     def __init__(self,root,backend,provider=query):
         self.root,self.backend,self.provider=root,backend,provider
         self.executor=concurrent.futures.ThreadPoolExecutor(max_workers=1)
-        self.future=self.snapshot=None
+        self.future=self.snapshot=self.package_snapshot=None
+        self.future_kind=None
         self.dark=True
         root.title("GearWin — Linux System Care");root.geometry("1080x760");root.minsize(720,560)
         root.protocol("WM_DELETE_WINDOW",self.close)
@@ -103,6 +111,20 @@ class Desktop:
         self.smart_status=tk.StringVar(value="No explicit SMART read requested.")
         ttk.Label(smart,textvariable=self.smart_status,style="Section.TLabel",wraplength=650).pack(anchor="w",pady=12)
         self.table(smart,"smart",("Field","Reported observation"),(280,400))
+        packages=self.tab("Packages")
+        controls=ttk.Frame(packages);controls.pack(fill="x")
+        ttk.Label(controls,text="Native package and application review",style="Section.TLabel",wraplength=390).pack(side="left")
+        self.package_button=ttk.Button(controls,text="Review local metadata",command=self.scan_packages,style="Accent.TButton")
+        self.package_button.pack(side="right")
+        self.package_status=tk.StringVar(value="Not reviewed. No network refresh or installation.")
+        ttk.Label(packages,textvariable=self.package_status,style="Muted.TLabel",wraplength=650).pack(anchor="w",pady=8)
+        self.table(packages,"backends",("Backend","Review status","Scope"),(120,180,360))
+        ttk.Label(packages,text="Local update metadata — raw manager evidence, not an update count",style="Section.TLabel",wraplength=650).pack(anchor="w",pady=(12,0))
+        self.table(packages,"updates",("Backend","Local metadata line"),(120,570))
+        ttk.Label(packages,text="Desktop application inventory — XDG, Flatpak and Snap exports",style="Section.TLabel",wraplength=650).pack(anchor="w",pady=(12,0))
+        self.table(packages,"applications",("Application","Desktop identity","Version"),(220,280,140))
+        network=self.tab("Network")
+        self.section(network,"network","Linux interfaces · cumulative counters, not a speed test",("Interface","Type","State","Link Mbit/s","Received","Sent"),(130,100,100,130,130,130))
     def theme(self):
         bg,card,fg,muted,accent,edge=("#101925","#1c293b","#edf4fc","#a8bfd5","#559ee7","#334963") if self.dark else ("#eef3f8","#ffffff","#142a40","#465c70","#1760ad","#cad7e4")
         self.root.configure(bg=bg)
@@ -189,6 +211,9 @@ class Desktop:
         self.fill("io",[(txt(x.get("device")),rate(x.get("readBytesPerSecond")),rate(x.get("writeBytesPerSecond"))) for x in rows(obj(data.get("diskActivity")).get("devices"))])
         self.fill("thermal",[(txt(x.get("zone")),txt(x.get("type")),fmt(x.get("celsius")," °C")) for x in rows(obj(data.get("thermalZones")).get("zones"),64)])
         self.fill("hwmon",[(txt(x.get("device")),txt(x.get("driverLabel")),txt(x.get("channel"))+" / "+txt(x.get("label")),fmt(x.get("value")," "+txt(x.get("unit"))) if x.get("unit") else fmt(x.get("rawValue")," raw")) for x in rows(obj(data.get("hardwareMonitor")).get("channels"),128)])
+        net=obj(data.get("network"))
+        self.coverage["network"].set("Unavailable" if net.get("sourceReadable") is not True else "Partial observation" if net.get("incomplete") is not False else "Kernel observation returned")
+        self.fill("network",[(txt(x.get("name")),txt(x.get("linkType")),txt(x.get("status")),fmt(x.get("linkBitsPerSecond")/1e6) if num(x.get("linkBitsPerSecond")) is not None else "—",gib(x.get("receivedBytes")),gib(x.get("sentBytes"))) for x in rows(net.get("interfaces"),128)])
         names=[x["name"] for x in blocks if isinstance(x.get("name"),str) and DEVICE.fullmatch(x["name"])]
         self.devices.configure(values=names)
         if self.device.get() not in names:self.device.set(names[0] if names else "")
@@ -199,6 +224,23 @@ class Desktop:
         self.fill("smart",[(label,flag(evidence.get(key)) if key=="reportedPassed" else txt(evidence.get(key))) for label,key in fields] if evidence else [])
         self.snapshot=data
         self.export_button.configure(state="normal");self.status.set("Observed UTC: "+txt(data.get("capturedAtUtc")))
+    def render_packages(self,data):
+        profile=obj(data.get("profile"));inventory=obj(data.get("inventory"));reviews=rows(data.get("updates"),32)
+        by_manager={x.get("manager"):x for x in reviews}
+        self.fill("backends",[(txt(x.get("manager")),txt(obj(by_manager.get(x.get("manager"))).get("status")),txt(obj(by_manager.get(x.get("manager"))).get("detail"))) for x in rows(profile.get("backends"),32)])
+        self.fill("updates",[(txt(x.get("manager")),line[:1000]) for x in reviews for line in (x.get("localMetadataLines") or [])[:2048] if isinstance(line,str)])
+        self.fill("applications",[(txt(x.get("name")),txt(x.get("id")),txt(x.get("version"))) for x in rows(inventory.get("applications"),2048)])
+        warnings=inventory.get("warnings") or []
+        self.package_status.set("Distribution: "+txt(profile.get("distributionId"))+" "+txt(profile.get("distributionVersion"))+" · local metadata only"+(" · "+ " ".join(x[:240] for x in warnings if isinstance(x,str))[:300] if warnings else ""))
+        self.package_snapshot=data
+        self.status.set("Package review returned — local metadata only")
+    def scan_packages(self):
+        if self.future is not None:return
+        self.package_status.set("Reviewing local package manager and desktop inventory…")
+        self.status.set("Reading local package metadata…")
+        self.future_kind="packages"
+        for button in (self.refresh_button,self.smart_button,self.export_button,self.package_button):button.configure(state="disabled")
+        self.future=self.executor.submit(query_packages,self.backend);self.root.after(60,self.poll)
     def refresh(self): self.start(None)
     def read_smart(self):
         name=self.device.get()
@@ -207,15 +249,19 @@ class Desktop:
         if self.future is not None:return
         self.status.set("Reading selected device…" if device else "Observing system…")
         self.refresh_button.configure(state="disabled");self.smart_button.configure(state="disabled");self.export_button.configure(state="disabled")
+        self.package_button.configure(state="disabled");self.future_kind="health"
         self.future=self.executor.submit(self.provider,self.backend,device);self.root.after(60,self.poll)
     def poll(self):
         if not self.future.done():self.root.after(60,self.poll);return
-        try:self.render(self.future.result())
+        try:
+            if self.future_kind=="packages":self.render_packages(self.future.result())
+            else:self.render(self.future.result())
         except Exception:
             self.status.set("Observation unavailable — previous result, if present, is not current.")
+            if self.future_kind=="packages":self.package_status.set("Review unavailable — any previous result is not current.")
             if self.snapshot is not None:self.export_button.configure(state="normal")
         finally:
-            self.future=None;self.refresh_button.configure(state="normal");self.smart_button.configure(state="normal" if self.device.get() else "disabled")
+            self.future=None;self.future_kind=None;self.refresh_button.configure(state="normal");self.smart_button.configure(state="normal" if self.device.get() else "disabled");self.package_button.configure(state="normal");self.export_button.configure(state="normal" if self.snapshot is not None else "disabled")
     def export(self):
         if self.snapshot is None or self.future is not None:return
         path=filedialog.asksaveasfilename(defaultextension=".json",filetypes=[("JSON report","*.json")])

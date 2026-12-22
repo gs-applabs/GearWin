@@ -72,6 +72,25 @@ sudo apt install ./build/linux-desktop/gearwin-linux_0.7.0~dev1_amd64.deb
 
 A relocatable tar.gz is also generated; it requires Python 3/Tk and the platform libraries of the self-contained Linux x64 .NET runtime. Optional SMART requires separately installed smartmontools. Remove with `sudo apt remove gearwin-linux`. GitHub native GUI tests run under Xvfb on Ubuntu 22.04 and 24.04 with actual local kernel observations, installed frontend and 16 screenshots per environment. Six additional distro-userland lanes (Debian 12/13, Fedora 42, Arch, openSUSE, Alpine) build native glibc or musl portable packages and run the same actual GUI smoke without privileged containers or host device mounts. Container lanes share the Ubuntu runner kernel; certification requires successful runs and visual review. Not full Windows feature parity, physical SMART or release certification.
 
+## Linux native feature replacement contract (R5-33)
+
+Windows-only controls are not to be presented on Linux. Preserve the Windows implementation; map user intent to real native capabilities and omit unsupported actions.
+
+| Windows workflow | Linux equivalent | Current scope |
+|---|---|---|
+| WinGet / Windows Update / Store | Distro-native package manager, Flatpak, Snap | Actual local update metadata for APT, DNF/DNF5, Pacman, Zypper, APK; detected other backends explicitly manual. No refresh/install. |
+| Registry / UWP inventory | XDG desktop entries including Flatpak/Snap exports | Existing discovery connected to native Packages tab. Not all installed CLI packages. |
+| SDIO / Windows drivers | Kernel modules, distro driver packages, fwupd | Pending native hardware/firmware review; no SDIO on Linux. |
+| Registry cleaner / disk cleanup | XDG and package cache review | Pending guarded scope, preview and explicit cleanup. Never edit registry on Linux. |
+| Windows Services / startup / Task Manager | systemd or OpenRC, XDG autostart, Linux processes | Pending native adapters, no Windows service commands. |
+| Event Viewer | system journal and distro-specific logs | Pending native log review and bounded retention. |
+| DNS/network tweaks | Linux network interfaces, NetworkManager/systemd-resolved or distro equivalent | Actual interface link/counter observation now; configuration and rollback pending. No address/MAC collection. |
+| DirectX and Windows gaming | Steam/Proton, Vulkan/Mesa, native game library | Existing Proton migration core; native library and telemetry UI pending. |
+| Storage/SMART/recovery | Linux filesystems and native block devices | Existing Linux diagnostics and recovery core; graphical recovery integration pending. |
+| Windows settings tweaks | Desktop/session-specific supported controls | Pending capability review; no automatic registry or Windows API calls. |
+
+Run `linux-packages` for JSON package review. Local cache evidence may be stale or missing; raw output is not a verified list of available updates or an all-clear. No privilege elevation or package mutation. Network rows report cumulative observed byte counts, not rates. The native desktop now includes Packages and Network tabs. Full equivalence, package mutation, native localization and actual device validation remain separately gated.
+
 ## Windows graphical planning
 
 In System & Tools → Tools below System Image Backup, export the installed-app inventory and the computer profile as JSON. Choose Create application plan, select the mapping manifest, source inventory and destination profile, then save the report. These use the same strict document contract and planner as the CLI. The report preserves unresolved/manual entries and inventory warnings; a bounded on-screen preview shows the first 200 entries and the complete report is saved as JSON. No command is executed. Windows GUI inventory supplements uninstall registrations with the shared current-user non-framework, non-resource packaged-app scan (Store and non-Store family identity and version). This broader read-only scan is separate from removable Store app eligibility for the UWP manager. Other users, provisioning, optional package types and automatic portable discovery remain incomplete. The CLI registry inventory alone does not include this supplement. For Linux, export the profile/inventory with the CLI. The Windows planning card also offers an explicit local installed-package check: it uses the current PC profile rather than importing a remote target, queries WinGet inventory once without accepting new source agreements, and matches exact IDs and explicit sources. It reports installed/not confirmed/unsupported separately, without checking remote package availability, compatibility or running installation commands. Windows CLI live WinGet verification remains unsupported; Linux metadata verification remains a destination CLI operation.

@@ -25,11 +25,16 @@ def main():
     assert app.snapshot["memory"]["totalBytes"]>0
     assert app.metrics["ram"][0].get()!="—"
     assert app.export_button.instate(["!disabled"])
+    app.scan_packages();deadline=time.monotonic()+50
+    while app.future is not None and time.monotonic()<deadline:root.update();time.sleep(.04)
+    assert app.future is None and app.package_snapshot is not None,app.package_status.get()
+    assert app.package_snapshot["profile"]["operatingSystem"]=="linux"
+    assert all(x["manager"]!="winget" for x in app.package_snapshot["profile"]["backends"])
     for width,height in ((1080,760),(720,560)):
         root.geometry(f"{width}x{height}")
         for dark in (True,False):
             if app.dark!=dark:app.toggle()
-            for i,name in enumerate(("overview","storage","sensors","smart")):
+            for i,name in enumerate(("overview","storage","sensors","smart","packages","network")):
                 app.tabs.select(i);root.update_idletasks();root.update();time.sleep(.15)
                 assert app.footer.winfo_ismapped() and app.footer.winfo_rooty()+app.footer.winfo_height()<=root.winfo_rooty()+root.winfo_height()
                 canvas,frame=app.scroll_pages[i]
@@ -39,5 +44,5 @@ def main():
                 assert canvas.yview()[1] >= .99
                 assert frame.winfo_height()>=frame.winfo_reqheight()
                 canvas.yview_moveto(0)
-    app.close();print("Installed native Linux GUI: live backend, sixteen native screenshots, scrolling and clean close.")
+    app.close();print("Installed native Linux GUI: live backend, twenty-four native screenshots, scrolling and clean close.")
 if __name__=="__main__":main()

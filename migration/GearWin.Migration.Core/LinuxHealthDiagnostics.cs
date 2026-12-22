@@ -24,6 +24,7 @@ public sealed record LinuxHealthSnapshot(int SchemaVersion, DateTimeOffset Captu
         new(false, true, null, Array.Empty<LinuxDiskRate>());
     public LinuxSmartObservation? ImportedSmart { get; init; }
     public LinuxSmartReadResult? LiveSmart { get; init; }
+    public LinuxNetworkObservation Network { get; init; } = new(false, true, []);
 }
 
 // Read-only Linux kernel evidence. This is a finite requested observation,
@@ -56,11 +57,12 @@ public static class LinuxHealthDiagnostics
         var thermals = ReadThermalZones(ct);
         var hwmon = LinuxHardwareMonitor.Read(ct);
         var block = LinuxBlockInventory.Read(ct);
+        var network = LinuxNetworkInventory.Read(ct);
         ct.ThrowIfCancellationRequested();
         return new(1, DateTimeOffset.UtcNow,
             "Observed Linux procfs counters, sysfs thermal zones, hwmon channels and kernel block devices; may describe the host rather than the container/cgroup. CPU excludes idle and iowait, includes steal. Thermal zone types are kernel labels, not confirmed component identities; no filesystem free-space, physical disk health or health-score claim.",
             elapsed is >= 450 and <= 5000 ? CpuNonIdle(before, after) : null, elapsed, memory, load, uptime, thermals)
-        { HardwareMonitor = hwmon, BlockDevices = block, DiskActivity = LinuxDiskActivity.Compare(diskBefore, diskAfter, diskElapsed, block) };
+        { HardwareMonitor = hwmon, BlockDevices = block, DiskActivity = LinuxDiskActivity.Compare(diskBefore, diskAfter, diskElapsed, block), Network = network };
     }
 
     private static string? ReadProc(string path) => ReadKernelText(path, MaxProcBytes);
