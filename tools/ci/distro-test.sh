@@ -35,6 +35,8 @@ dotnet --version
 dotnet run --project migration/GearWin.Migration.Cli -c Release -- inspect | tee /tmp/inspect.json
 dotnet run --project migration/GearWin.Migration.Cli -c Release -- health > /tmp/health.json
 python3 -c 'import json; d=json.load(open("/tmp/health.json")); assert d["schemaVersion"] == 1 and d["memory"]["totalBytes"] > 0 and d["uptimeSeconds"] >= 0 and d["loadAverage"] is not None'
+dotnet run --project migration/GearWin.Migration.Cli -c Release -- health --html > /tmp/health.html
+python3 -c 's=open("/tmp/health.html").read(); assert "<!doctype html>" in s and "Thermal zones" in s and "<script" not in s'
 # Headless containers have no desktop apps: add one known .desktop entry and require the inventory to find exactly it.
 mkdir -p /usr/share/applications
 printf '%s

@@ -123,14 +123,16 @@ try
                 }
                 finally { Console.CancelKeyPress -= handler; }
             }
-        case ["health"]:
+        case ["health"] or ["health", "--html"]:
             using (var cancellation = new CancellationTokenSource())
             {
                 ConsoleCancelEventHandler handler = (_, e) => { e.Cancel = true; cancellation.Cancel(); };
                 Console.CancelKeyPress += handler;
                 try
                 {
-                    WriteJson(await LinuxHealthDiagnostics.CaptureAsync(cancellation.Token));
+                    var observation = await LinuxHealthDiagnostics.CaptureAsync(cancellation.Token);
+                    if (args.Length == 2) Console.WriteLine(LinuxHealthReport.Render(observation));
+                    else WriteJson(observation);
                     return 0;
                 }
                 catch (OperationCanceledException) when (cancellation.IsCancellationRequested) { return 3; }
@@ -251,7 +253,7 @@ static void PrintUsage(TextWriter output)
 {
     output.WriteLine("GearWin Migration — package inventory and installation preview");
     output.WriteLine("  inspect");
-    output.WriteLine("  health (Linux only; finite read-only kernel observation)");
+    output.WriteLine("  health [--html] (Linux only; finite read-only kernel observation)");
     output.WriteLine("  inventory [--machine] [--portable-folder <folder>] [--selected-exe <file.exe> ...] (Windows only; names only; --machine needs administrator rights)");
     output.WriteLine("  preflight <source-folder> <destination-folder>");
     output.WriteLine("  copy-files <source-folder> <destination-folder> --confirm-copy (Windows or Linux x64 with statx; new folder only)");

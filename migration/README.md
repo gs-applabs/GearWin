@@ -24,6 +24,7 @@ dotnet run --project migration/GearWin.Migration.Cli -- plan migration/example-m
 
 ```sh
 dotnet run --project migration/GearWin.Migration.Cli -- health
+dotnet run --project migration/GearWin.Migration.Cli -- health --html > gearwin-health.html
 ```
 
 This finite, unprivileged command samples `/proc/stat` twice, reads memory and swap from
@@ -35,7 +36,7 @@ command also observes up to 64 sysfs thermal zones, preserving kernel labels
 and unavailable values; zero zones or unreadable data do not establish safe
 temperatures. It does not infer a CPU/GPU identity, hardware health, or safe
 thermal thresholds. No disk-health, GUI, package mutation or full Linux desktop
-support is claimed. No persistent data or configuration is changed.
+support is claimed. No persistent data or configuration is changed by the observation. The optional HTML output is a self-contained, script-free local report with light/dark styling, CPU/memory/swap meters and a thermal table. The shell redirection writes only the requested report. This is not a native Linux desktop application.
 See the [kernel procfs documentation](https://docs.kernel.org/filesystems/proc.html)
 and [thermal sysfs documentation](https://docs.kernel.org/driver-api/thermal/sysfs-api.html).
 

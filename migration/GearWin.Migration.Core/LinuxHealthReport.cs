@@ -1,0 +1,84 @@
+using System.Globalization;
+using System.Net;
+using System.Text;
+
+namespace GearWin.Migration;
+
+// One offline presentation of a finite, read-only observation. No script,
+// remote resources, score, inferred thresholds or additional host inspection.
+public static class LinuxHealthReport
+{
+    private static readonly CultureInfo Culture = CultureInfo.InvariantCulture;
+    private static string E(string? text) => WebUtility.HtmlEncode(text ?? "Unavailable");
+    private static string N(double? value, string unit = "") =>
+        value is double d && double.IsFinite(d) ? d.ToString("0.##", Culture) + unit : "Unavailable";
+    private static string Bytes(long? value) =>
+        value is long bytes && bytes >= 0 ? N(bytes / 1073741824d, " GiB") : "Unavailable";
+    private static double? Used(long? total, long? available) =>
+        total is > 0 && available is >= 0 && available <= total ? 100d * (total.Value - available.Value) / total.Value : null;
+
+    public static string Render(LinuxHealthSnapshot snapshot)
+    {
+        ArgumentNullException.ThrowIfNull(snapshot);
+        var html = new StringBuilder("""
+            <!doctype html>
+            <html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+            <meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; base-uri 'none'; form-action 'none'">
+            <title>GearWin · Linux health observation</title>
+            <style>
+            :root{color-scheme:light dark;--bg:#edf2f8;--card:#fff;--text:#172c41;--muted:#41566d;--line:#cbd5e1;--accent:#1760b0}
+            @media(prefers-color-scheme:dark){:root{--bg:#111926;--card:#1b2737;--text:#edf4fd;--muted:#b3c5d9;--line:#42536a;--accent:#82beff}}
+            *{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--text);font:16px/1.5 system-ui,sans-serif}
+            main{max-width:1120px;margin:auto;padding:28px 18px}h1{font-size:clamp(1.7rem,4vw,2.4rem);margin:.2em 0}
+            h2{font-size:1.2rem;margin:0 0 .6em}p{margin:.5em 0}.eyebrow{letter-spacing:.13em;font-weight:700;color:var(--accent)}
+            .grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,240px),1fr));gap:16px;margin:20px 0}
+            section{background:var(--card);border:1px solid var(--line);border-radius:14px;padding:20px;overflow-wrap:anywhere}
+            .value{font-size:2rem;font-weight:650;font-variant-numeric:tabular-nums}.muted{color:var(--muted)}
+            meter{width:100%;height:18px;accent-color:var(--accent)}dl{margin:.5em 0}dt{color:var(--muted)}dd{margin:0 0 .6em;font-weight:600}
+            table{border-collapse:collapse;width:100%;text-align:left}th,td{padding:10px 6px;border-bottom:1px solid var(--line);vertical-align:top}
+            .scroll{overflow-x:auto}footer{margin-top:20px;color:var(--muted)}@media print{main{padding:0}section{break-inside:avoid}}
+            </style></head><body><main>
+            <header><div class="eyebrow">GEARWIN / LINUX</div><h1>System health observation</h1>
+            """);
+        html.Append("<p class=\"muted\">Captured UTC: ").Append(E(snapshot.CapturedAtUtc.ToUniversalTime().ToString("u", Culture)))
+            .Append("</p><p>").Append(E(snapshot.Scope)).Append("</p></header><div class=\"grid\">");
+        void Card(string label, double? percent, string detail)
+        {
+            if (percent is double p && (!double.IsFinite(p) || p < 0 || p > 100)) percent = null;
+            html.Append("<section><h2>").Append(E(label)).Append("</h2><p class=\"value\">").Append(E(N(percent, "%"))).Append("</p>");
+            if (percent is double valid)
+                html.Append("<meter min=\"0\" max=\"100\" value=\"").Append(valid.ToString("0.##", Culture))
+                    .Append("\" aria-label=\"").Append(E(label)).Append("\"></meter>");
+            html.Append("<p class=\"muted\">").Append(E(detail)).Append("</p></section>");
+        }
+        Card("CPU non-idle", snapshot.CpuNonIdlePercent, "Sample: " + N(snapshot.CpuSampleMilliseconds, " ms"));
+        var m = snapshot.Memory;
+        Card("Memory used", Used(m.TotalBytes, m.AvailableBytes),
+            "Available: " + Bytes(m.AvailableBytes) + " / Total: " + Bytes(m.TotalBytes));
+        Card("Swap used", Used(m.SwapTotalBytes, m.SwapFreeBytes),
+            m.SwapTotalBytes == 0 ? "No swap capacity reported." :
+            "Free: " + Bytes(m.SwapFreeBytes) + " / Total: " + Bytes(m.SwapTotalBytes));
+        html.Append("<section><h2>Load and uptime</h2><dl>");
+        void Pair(string label, string value) => html.Append("<dt>").Append(E(label)).Append("</dt><dd>").Append(E(value)).Append("</dd>");
+        Pair("1 minute", N(snapshot.LoadAverage?.OneMinute));
+        Pair("5 minutes", N(snapshot.LoadAverage?.FiveMinutes));
+        Pair("15 minutes", N(snapshot.LoadAverage?.FifteenMinutes));
+        Pair("Uptime", N(snapshot.UptimeSeconds is double seconds ? seconds / 3600d : null, " h"));
+        html.Append("</dl></section></div><section><h2>Thermal zones</h2>");
+        var thermal = snapshot.ThermalZones;
+        html.Append("<p class=\"muted\">").Append(thermal.SourceReadable ?
+            thermal.Incomplete ? "Partial kernel inventory." : "Kernel inventory read; not proof of complete hardware coverage." :
+            "Thermal source unavailable.").Append("</p>");
+        if (thermal.Zones.Count == 0) html.Append("<p>No thermal observations available.</p>");
+        else
+        {
+            html.Append("<div class=\"scroll\"><table><thead><tr><th scope=\"col\">Zone</th><th scope=\"col\">Kernel label</th><th scope=\"col\">Temperature</th></tr></thead><tbody>");
+            foreach (var zone in thermal.Zones.Take(LinuxHealthDiagnostics.MaxThermalZones))
+                html.Append("<tr><td>").Append(E(zone.Zone)).Append("</td><td>").Append(E(zone.Type))
+                    .Append("</td><td>").Append(E(N(zone.Celsius, " °C"))).Append("</td></tr>");
+            html.Append("</tbody></table></div>");
+        }
+        html.Append("</section><footer>Read-only snapshot. No health score, hardware safety verdict, or continuous monitoring. Unknown readings are not zero.</footer></main></body></html>");
+        return html.ToString();
+    }
+}
