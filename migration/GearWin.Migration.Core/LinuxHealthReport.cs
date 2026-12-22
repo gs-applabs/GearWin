@@ -130,6 +130,26 @@ public static class LinuxHealthReport
                     .Append("</td><td>").Append(E(Rate(device.WriteBytesPerSecond))).Append("</td></tr>");
             html.Append("</tbody></table></div>");
         }
+        html.Append("</section><section><h2>Imported SMART report</h2><p class=\"muted\">Not a live device observation. Imported evidence is not authenticated, time-verified or matched to this host.</p>");
+        if (snapshot.ImportedSmart is not LinuxSmartObservation smart)
+            html.Append("<p>No SMART report imported.</p>");
+        else
+        {
+            html.Append("<p>").Append(smart.AcquisitionIncomplete ? "Acquisition incomplete (smartctl exit bits 0–2)." : "No acquisition failure indicated by exit bits 0–2.").Append("</p>");
+            if (smart.FailureOrThresholdReported) html.Append("<p>Failure or threshold warning reported by smartctl.</p>");
+            if (smart.HistoricalWarningReported) html.Append("<p>Additional historical warnings indicated by smartctl.</p>");
+            html.Append("<dl>");
+            Pair("Protocol", smart.Protocol ?? "Unavailable");
+            Pair("Raw exit status", smart.ExitStatus.ToString(Culture));
+            Pair("Reported SMART result", smart.ReportedPassed is bool passed ? passed ? "Pass reported" : "Failure reported" : "Unavailable");
+            Pair("Temperature", N(smart.TemperatureCelsius, " °C"));
+            Pair("Power-on hours", smart.PowerOnHours?.ToString(Culture) ?? "Unavailable");
+            Pair("NVMe critical warning byte", smart.CriticalWarning?.ToString(Culture) ?? "Unavailable");
+            Pair("NVMe endurance used (reported)", N(smart.PercentageUsed, "%"));
+            Pair("NVMe available spare", N(smart.AvailableSparePercent, "%"));
+            Pair("NVMe media errors", smart.MediaErrors?.ToString(Culture) ?? "Unavailable");
+            html.Append("</dl><p>A reported pass does not guarantee future reliability.</p>");
+        }
         html.Append("</section><footer>Read-only snapshot. No health score, hardware safety verdict, or continuous monitoring. Unknown readings are not zero.</footer></main></body></html>");
         return html.ToString();
     }

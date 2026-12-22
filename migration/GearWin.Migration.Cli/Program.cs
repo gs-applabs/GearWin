@@ -123,15 +123,17 @@ try
                 }
                 finally { Console.CancelKeyPress -= handler; }
             }
-        case ["health"] or ["health", "--html"]:
+        case ["health"] or ["health", "--html"] or ["health", "--smart-stdin"] or ["health", "--smart-stdin", "--html"]:
             using (var cancellation = new CancellationTokenSource())
             {
                 ConsoleCancelEventHandler handler = (_, e) => { e.Cancel = true; cancellation.Cancel(); };
                 Console.CancelKeyPress += handler;
                 try
                 {
-                    var observation = await LinuxHealthDiagnostics.CaptureAsync(cancellation.Token);
-                    if (args.Length == 2) Console.WriteLine(LinuxHealthReport.Render(observation));
+                    var imported = args.Contains("--smart-stdin", StringComparer.Ordinal)
+                        ? LinuxSmartEvidence.Parse(LinuxSmartEvidence.ReadBounded(Console.In)) : null;
+                    var observation = (await LinuxHealthDiagnostics.CaptureAsync(cancellation.Token)) with { ImportedSmart = imported };
+                    if (args.Contains("--html", StringComparer.Ordinal)) Console.WriteLine(LinuxHealthReport.Render(observation));
                     else WriteJson(observation);
                     return 0;
                 }
@@ -253,7 +255,7 @@ static void PrintUsage(TextWriter output)
 {
     output.WriteLine("GearWin Migration — package inventory and installation preview");
     output.WriteLine("  inspect");
-    output.WriteLine("  health [--html] (Linux only; finite read-only kernel observation)");
+    output.WriteLine("  health [--smart-stdin] [--html] (Linux only; optional imported smartctl JSON from stdin)");
     output.WriteLine("  inventory [--machine] [--portable-folder <folder>] [--selected-exe <file.exe> ...] (Windows only; names only; --machine needs administrator rights)");
     output.WriteLine("  preflight <source-folder> <destination-folder>");
     output.WriteLine("  copy-files <source-folder> <destination-folder> --confirm-copy (Windows or Linux x64 with statx; new folder only)");

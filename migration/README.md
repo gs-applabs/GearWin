@@ -46,6 +46,16 @@ The Linux report also includes up to 128 top-level kernel block devices from `/s
 
 The same finite sample includes per-device read/write traffic from `/proc/diskstats` when comparable counters are available. Rates use 512-byte sector deltas and elapsed sample time. Counter resets, changed names/major-minor identity and missing data remain unknown. No workload is generated, no rates are summed and no benchmark or SMART diagnosis is claimed. See the [Linux kernel I/O statistics documentation](https://docs.kernel.org/admin-guide/iostats.html).
 
+### Optional SMART report import
+
+If you already have a smartctl JSON report generated for an explicitly selected device, import it without running smartctl from GearWin:
+
+```sh
+dotnet run --project migration/GearWin.Migration.Cli -- health --smart-stdin --html < smart-report.json > gearwin-health.html
+```
+
+The 1 Mi-character input is parsed as smartctl JSON format 1. Acquisition errors, reported pass/failure and historical warnings remain separate. NVMe wear can exceed 100%; it is not a remaining-life estimate. The imported report is not authenticated, date-verified or matched to the local block inventory. Serial numbers, WWNs, device paths and free-text fields are not retained. No automatic smartctl invocation, device access, privilege escalation or self-test is performed. See the [smartctl manual](https://github.com/smartmontools/smartmontools/blob/main/src/smartctl.8.in).
+
 ## Windows graphical planning
 
 In System & Tools → Tools below System Image Backup, export the installed-app inventory and the computer profile as JSON. Choose Create application plan, select the mapping manifest, source inventory and destination profile, then save the report. These use the same strict document contract and planner as the CLI. The report preserves unresolved/manual entries and inventory warnings; a bounded on-screen preview shows the first 200 entries and the complete report is saved as JSON. No command is executed. Windows GUI inventory supplements uninstall registrations with the shared current-user non-framework, non-resource packaged-app scan (Store and non-Store family identity and version). This broader read-only scan is separate from removable Store app eligibility for the UWP manager. Other users, provisioning, optional package types and automatic portable discovery remain incomplete. The CLI registry inventory alone does not include this supplement. For Linux, export the profile/inventory with the CLI. The Windows planning card also offers an explicit local installed-package check: it uses the current PC profile rather than importing a remote target, queries WinGet inventory once without accepting new source agreements, and matches exact IDs and explicit sources. It reports installed/not confirmed/unsupported separately, without checking remote package availability, compatibility or running installation commands. Windows CLI live WinGet verification remains unsupported; Linux metadata verification remains a destination CLI operation.

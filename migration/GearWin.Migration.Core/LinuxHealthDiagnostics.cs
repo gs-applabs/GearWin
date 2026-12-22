@@ -22,6 +22,7 @@ public sealed record LinuxHealthSnapshot(int SchemaVersion, DateTimeOffset Captu
         new(false, true, Array.Empty<LinuxBlockDevice>());
     public LinuxDiskActivityObservation DiskActivity { get; init; } =
         new(false, true, null, Array.Empty<LinuxDiskRate>());
+    public LinuxSmartObservation? ImportedSmart { get; init; }
 }
 
 // Read-only Linux kernel evidence. This is a finite requested observation,
