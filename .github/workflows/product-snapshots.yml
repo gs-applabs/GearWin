@@ -136,6 +136,12 @@ jobs:
                               bars.Invoke(null,new object[]{panel,"MiB/s",new (string,double)[]{("Write · Fixture A",900),("Write · Fixture B",1200),("Read · Fixture A",1400),("Read · Fixture B",1600)}});
                           else if(i<3)
                           {
+                              if(i==2)
+                              {
+                                  var selector=(System.Windows.Controls.ComboBox)power.FindName("CmbGpuAdapter");
+                                  selector.ItemsSource=new[]{new DxgiAdapter("CI fixture GPU A",1,2,3,4,0,"fixture-a",false),new DxgiAdapter("CI fixture GPU B",5,6,7,8,0,"fixture-b",false)};
+                                  selector.SelectedIndex=0;
+                              }
                               metrics.Invoke(null,new object[]{panel,new (string,string)[]{("128.0","MiB/s"),("0.250","s"),("52","max °C")}});
                               bars.Invoke(null,new object[]{panel,"MiB/s",new (string,double)[]{("Fixture A",96),("Fixture B",128)}});
                           }
@@ -145,8 +151,40 @@ jobs:
                           panel.Children.Insert(0,notice);
                           Shot(i+1,new[]{"disk-fixture","cpu-fixture","gpu-fixture","wpf-fixture"}[i]);
                       }
-                      finally { panel.Children.Clear();panel.Visibility=Visibility.Collapsed; }
+                      finally
+                      {
+                          if(i==2) ((System.Windows.Controls.ComboBox)power.FindName("CmbGpuAdapter")).ItemsSource=null;
+                          panel.Children.Clear();panel.Visibility=Visibility.Collapsed;
+                      }
                   }
+              }
+              static void CaptureIncidentTimeline(string output,int theme)
+              {
+                  var timeline=new HealthTimelineWindow();
+                  try
+                  {
+                      // No Show(), Loaded handler, Event Log query or archive
+                      // read. Use the actual window content and real row template.
+                      var at=new DateTimeOffset(2026,12,21,12,0,0,TimeSpan.Zero);
+                      var state=new IncidentObservationHistory.State();
+                      state.Record(at.AddMinutes(-4),IncidentMetric.Cpu,10);
+                      state.Record(at.AddMinutes(-3),IncidentMetric.Cpu,20);
+                      state.Record(at.AddMinutes(-2),IncidentMetric.Cpu,30);
+                      state.Record(at.AddSeconds(-5),IncidentMetric.Cpu,80);
+                      state.Record(at.AddSeconds(-5),IncidentMetric.Gpu,0);
+                      state.Record(at.AddSeconds(-5),IncidentMetric.Ram,null);
+                      state.Record(at.AddSeconds(-5),IncidentMetric.DiskCapacity,62,"C:");
+                      var entry=new TimelineEntry(at.LocalDateTime,TimelineKind.AppCrash,"CI FIXTURE — NOT A MEASUREMENT");
+                      var row=typeof(HealthTimelineWindow).GetMethod("Row",System.Reflection.BindingFlags.NonPublic|System.Reflection.BindingFlags.Static)!
+                          .Invoke(null,new object?[]{entry,state.Capture(),null});
+                      var list=(System.Windows.Controls.ItemsControl)timeline.FindName("ListTimeline");
+                      list.ItemsSource=new[]{row};
+                      ((System.Windows.Controls.TextBlock)timeline.FindName("TxtStatus")).Text="CI FIXTURE — NOT A MEASUREMENT";
+                      var root=(FrameworkElement)timeline.Content;
+                      root.Measure(new Size(760,900));root.Arrange(new Rect(0,0,760,900));root.UpdateLayout();Pump(200);
+                      SaveDeck(root,Path.Combine(output,$"{theme}-incident-fixture.png"));
+                  }
+                  finally { timeline.Close(); }
               }
               [Fact]
               public void CaptureAllMainPages()
@@ -170,6 +208,7 @@ jobs:
                               if(theme==1) ThemeManager.ToggleLightDark();
                               CaptureUpdater(window,output,theme);
                               CaptureBenchmarks(window,output,theme);
+                              CaptureIncidentTimeline(output,theme);
                               foreach(var tag in new[]{"Home","Bloatware","Health","Network","GamesMedia","Tweaks","System"})
                               {
                                   int count=TabLayout.SubPages(tag)?.Count ?? 1;
@@ -223,6 +262,9 @@ jobs:
           foreach ($theme in @(0,1)) { foreach ($state in @('disk-idle','cpu-idle','gpu-idle','wpf-idle','disk-fixture','cpu-fixture','gpu-fixture','wpf-fixture')) {
             if (!(Test-Path (Join-Path $src "$theme-benchmark-$state.png"))) { throw "Missing benchmark card: $theme/$state" }
           } }
+          foreach ($theme in @(0,1)) {
+            if (!(Test-Path (Join-Path $src "$theme-incident-fixture.png"))) { throw "Missing incident chart: $theme" }
+          }
           Add-Type -AssemblyName System.Drawing
           foreach ($file in $files) {
             $image = [Drawing.Image]::FromFile($file.FullName)

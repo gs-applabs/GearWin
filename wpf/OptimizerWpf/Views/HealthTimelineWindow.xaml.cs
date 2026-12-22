@@ -324,7 +324,7 @@ namespace OptimizerWpf.Views
                 SuspectVisibility = e.Suspect == null ? Visibility.Collapsed : Visibility.Visible,
                 Replay = e.IsProblem ? (replay.Archived ? LanguageService.T("Timeline_ArchiveReplay") + "\n" : "") + ReplayText(replay.Evidence) : "",
                 MetricVisuals = BuildMetricVisuals(replay.Evidence),
-            }
-        };
+            };
+        }
     }
 }
