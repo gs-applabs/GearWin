@@ -120,7 +120,10 @@ namespace OptimizerWpf.Views
             Sheen.Visibility = hc ? Visibility.Collapsed : Visibility.Visible;
             TxtCaption.Foreground = hc ? SystemColors.WindowTextBrush : fluent && card != null ? text : Brushes.White;
             OrbitTicks.Visibility = !hc && _design == UpdateDeckDesign.Orbit ? Visibility.Visible : Visibility.Collapsed;
-            Track.StrokeThickness = _design == UpdateDeckDesign.Orbit ? 4 : 3;
+            PrecisionBezel.Visibility = hc ? Visibility.Collapsed : Visibility.Visible;
+            PrecisionBezel.Opacity = fluent ? 0.72 : 1;
+            Track.Opacity = hc ? 1 : 0.55;
+            Track.StrokeThickness = _design == UpdateDeckDesign.Orbit ? 3 : 2;
             Sheen.Visibility = hc || fluent ? Visibility.Collapsed : Visibility.Visible;
             
         }

@@ -57,6 +57,9 @@ namespace OptimizerWpf.Tests
                 Assert.Equal("Button", button.Name.LocalName);
                 Assert.Equal("190", (string?)button.Attribute("Width"));
                 Assert.Equal("190", (string?)button.Attribute("Height"));
+                var bezel = xml.Descendants().Single(e => (string?)e.Attribute(x + "Name") == "PrecisionBezel");
+                Assert.Equal("False", (string?)bezel.Attribute("IsHitTestVisible"));
+                Assert.Equal("182", (string?)bezel.Attribute("Width"));
                 var ring = xml.Descendants().Single(e => (string?)e.Attribute(x + "Name") == "ProgressArc");
                 Assert.Equal("Grid", ring.Name.LocalName);
                 Assert.Equal("190", (string?)ring.Attribute("Width"));

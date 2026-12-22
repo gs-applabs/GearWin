@@ -65,10 +65,29 @@ namespace OptimizerWpf.Views
         // Scoped to the circular command; other uses keep the original palette.
         internal void SetCircularContrast(Brush? brush)
         {
-            PathBig.Fill = PathSmall1.Fill = PathSmall2.Fill = brush ?? Brushes.White;
-            PathBig.Opacity = brush == null ? 0.745 : 1;
-            PathSmall1.Opacity = brush == null ? 0.843 : 1;
-            PathSmall2.Opacity = brush == null ? 0.922 : 1;
+            // Exact historic silhouettes, hubs, positions and rotation remain.
+            // Only circular commands receive a metallic vector fill.
+            var fill = brush ?? CircularMetal;
+            PathBig.Fill = PathSmall1.Fill = PathSmall2.Fill = fill;
+            PathBig.Opacity = PathSmall1.Opacity = PathSmall2.Opacity = 1;
+        }
+
+        private static readonly Brush CircularMetal = CreateCircularMetal();
+        private static Brush CreateCircularMetal()
+        {
+            var brush = new LinearGradientBrush
+            {
+                StartPoint = new Point(0, 0), EndPoint = new Point(1, 1),
+                GradientStops = new GradientStopCollection
+                {
+                    new GradientStop(Color.FromRgb(248, 253, 255), 0),
+                    new GradientStop(Color.FromRgb(184, 209, 230), 0.36),
+                    new GradientStop(Color.FromRgb(119, 158, 194), 0.68),
+                    new GradientStop(Color.FromRgb(235, 248, 255), 1)
+                }
+            };
+            brush.Freeze();
+            return brush;
         }
 
         internal bool IsManagedCircular { get; set; }

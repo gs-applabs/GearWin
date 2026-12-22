@@ -18,15 +18,32 @@
             <Ellipse x:Name="OrbitHalo" Width="184" Height="184" Stroke="{DynamicResource AccentBrush}" StrokeThickness="1.5" Opacity="0" IsHitTestVisible="False" RenderTransformOrigin="0.5,0.5">
                 <Ellipse.RenderTransform><ScaleTransform x:Name="HaloScale" ScaleX="0.86" ScaleY="0.86"/></Ellipse.RenderTransform>
             </Ellipse>
+            <!-- Static multi-layer vector bezel, no bitmap blur or new animation clocks. -->
+            <Grid x:Name="PrecisionBezel" Width="182" Height="182" IsHitTestVisible="False">
+                <Ellipse Width="182" Height="182" StrokeThickness="1" Stroke="#FF104D39">
+                    <Ellipse.Fill><LinearGradientBrush StartPoint="0,0" EndPoint="1,1">
+                        <GradientStop Color="#FF9AF3BC" Offset="0"/><GradientStop Color="#FF104D39" Offset="0.35"/>
+                        <GradientStop Color="#FF101B29" Offset="0.68"/><GradientStop Color="#FF25B66B" Offset="1"/>
+                    </LinearGradientBrush></Ellipse.Fill>
+                </Ellipse>
+                <Ellipse Width="174" Height="174" StrokeThickness="5">
+                    <Ellipse.Stroke><LinearGradientBrush StartPoint="0,0" EndPoint="1,1">
+                        <GradientStop Color="#FFCEFDE0" Offset="0"/><GradientStop Color="#FF25B66B" Offset="0.40"/>
+                        <GradientStop Color="#FF104D39" Offset="0.68"/><GradientStop Color="#FF9AF3BC" Offset="1"/>
+                    </LinearGradientBrush></Ellipse.Stroke>
+                </Ellipse>
+                <Ellipse Width="165" Height="165" Stroke="#FF9AF3BC" StrokeThickness="1" Opacity="0.85"/>
+            </Grid>
             <Ellipse x:Name="Face" Width="160" Height="160" Stroke="#FF68CBB4" StrokeThickness="1">
                 <Ellipse.Fill><RadialGradientBrush GradientOrigin="0.35,0.2" Center="0.5,0.5" RadiusX="0.85" RadiusY="0.85">
-                    <GradientStop Color="#FF245B55" Offset="0"/>
-                    <GradientStop Color="#FF122D2E" Offset="1"/>
+                    <GradientStop Color="#FF25B66B" Offset="0"/>
+                    <GradientStop Color="#FF123D31" Offset="0.63"/>
+                    <GradientStop Color="#FF0C1726" Offset="1"/>
                 </RadialGradientBrush></Ellipse.Fill>
             </Ellipse>
             <Ellipse x:Name="Sheen" Width="156" Height="156" IsHitTestVisible="False">
                 <Ellipse.Fill><LinearGradientBrush StartPoint="0,0" EndPoint="0,1">
-                    <GradientStop Color="#24FFFFFF" Offset="0"/><GradientStop Color="#00FFFFFF" Offset="0.62"/>
+                    <GradientStop Color="#44FFFFFF" Offset="0"/><GradientStop Color="#08FFFFFF" Offset="0.36"/><GradientStop Color="#00000000" Offset="0.64"/><GradientStop Color="#26000000" Offset="1"/>
                 </LinearGradientBrush></Ellipse.Fill>
             </Ellipse>
             <Canvas x:Name="OrbitTicks" Width="190" Height="190" Opacity="0.55" Visibility="Collapsed" IsHitTestVisible="False">
@@ -101,18 +118,22 @@
             <!-- Rotate the full 190x190 layer, not the partial path's own bounds. -->
             <Grid x:Name="ProgressArc" Width="190" Height="190" Visibility="Collapsed" IsHitTestVisible="False" RenderTransformOrigin="0.5,0.5">
                 <Grid.RenderTransform><RotateTransform x:Name="ArcRotate"/></Grid.RenderTransform>
-                <Path x:Name="RingSegment" Data="M95,7 A88,88 0 0 1 181.663,110.281" Stroke="#FF8DEBD2" StrokeThickness="4"
+                <Path x:Name="RingSegment" Data="M95,7 A88,88 0 0 1 181.663,110.281" Stroke="#FF8DEBD2" StrokeThickness="6"
                       StrokeStartLineCap="Round" StrokeEndLineCap="Round" Stretch="None" HorizontalAlignment="Stretch" VerticalAlignment="Stretch"/>
             </Grid>
-            <Ellipse x:Name="IconWell" Width="82" Height="82" Margin="0,-38,0,0" Fill="#16000000" Stroke="#30FFFFFF" StrokeThickness="1" IsHitTestVisible="False"/>
+            <Ellipse x:Name="IconWell" Width="90" Height="90" Margin="0,-38,0,0" Stroke="#FF9AF3BC" StrokeThickness="1.2" IsHitTestVisible="False">
+                <Ellipse.Fill><RadialGradientBrush GradientOrigin="0.48,0.2" RadiusX="0.8" RadiusY="0.8">
+                    <GradientStop Color="#FF123D31" Offset="0"/><GradientStop Color="#FF0A1421" Offset="1"/>
+                </RadialGradientBrush></Ellipse.Fill>
+            </Ellipse>
             <Grid x:Name="IconGroup" Width="64" Height="64" HorizontalAlignment="Center" VerticalAlignment="Center" Margin="0,-38,0,0" IsHitTestVisible="False">
             <Grid.RenderTransform><TranslateTransform x:Name="IconBob"/></Grid.RenderTransform>
             <Path x:Name="ScanArrow" Data="M12,31 L32,11 52,31 M32,12 L32,51" Stroke="{Binding Foreground, ElementName=TxtCaption}" StrokeThickness="4.5" StrokeStartLineCap="Round" StrokeEndLineCap="Round" StrokeLineJoin="Round" Stretch="None"/>
             <Grid x:Name="InstallIcon" Visibility="Collapsed">
-                <Path x:Name="InstallArrow" Data="M32,9 L32,43 M16,29 L32,45 48,29" Stroke="{Binding Foreground, ElementName=TxtCaption}" StrokeThickness="4.5" StrokeStartLineCap="Round" StrokeEndLineCap="Round" StrokeLineJoin="Round" Stretch="None">
+                <Path x:Name="InstallArrow" Data="M26,6 Q26,4 28,4 H36 Q38,4 38,6 V29 H50 Q53,29 51,32 L34,49 Q32,51 30,49 L13,32 Q11,29 14,29 H26 Z" Fill="{Binding Foreground, ElementName=TxtCaption}" Stretch="None">
                     <Path.RenderTransform><TranslateTransform x:Name="InstallBob"/></Path.RenderTransform>
                 </Path>
-                <Rectangle Width="43" Height="3.5" RadiusX="1.75" RadiusY="1.75" Fill="{Binding Foreground, ElementName=TxtCaption}" HorizontalAlignment="Center" VerticalAlignment="Bottom" Margin="0,0,0,5"/>
+                <Path Data="M10,47 V57 Q10,60 13,60 H51 Q54,60 54,57 V47" Stroke="{Binding Foreground, ElementName=TxtCaption}" StrokeThickness="4" StrokeLineJoin="Round" StrokeStartLineCap="Round" StrokeEndLineCap="Round" Stretch="None"/>
             </Grid>
         </Grid>
             <!-- Dedicated lower caption band: separate from icon and status badge, same approved circular art. -->

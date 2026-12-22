@@ -19,15 +19,32 @@
             <Ellipse x:Name="OrbitHalo" Width="184" Height="184" Stroke="{DynamicResource AccentBrush}" StrokeThickness="1.5" Opacity="0" IsHitTestVisible="False" RenderTransformOrigin="0.5,0.5">
                 <Ellipse.RenderTransform><ScaleTransform x:Name="HaloScale" ScaleX="0.86" ScaleY="0.86"/></Ellipse.RenderTransform>
             </Ellipse>
+            <!-- Static multi-layer vector bezel, no bitmap blur or new animation clocks. -->
+            <Grid x:Name="PrecisionBezel" Width="182" Height="182" IsHitTestVisible="False">
+                <Ellipse Width="182" Height="182" StrokeThickness="1" Stroke="#FF0B315C">
+                    <Ellipse.Fill><LinearGradientBrush StartPoint="0,0" EndPoint="1,1">
+                        <GradientStop Color="#FF8ACDFF" Offset="0"/><GradientStop Color="#FF0B315C" Offset="0.35"/>
+                        <GradientStop Color="#FF101B29" Offset="0.68"/><GradientStop Color="#FF248FE8" Offset="1"/>
+                    </LinearGradientBrush></Ellipse.Fill>
+                </Ellipse>
+                <Ellipse Width="174" Height="174" StrokeThickness="5">
+                    <Ellipse.Stroke><LinearGradientBrush StartPoint="0,0" EndPoint="1,1">
+                        <GradientStop Color="#FFBCE9FF" Offset="0"/><GradientStop Color="#FF248FE8" Offset="0.40"/>
+                        <GradientStop Color="#FF0B315C" Offset="0.68"/><GradientStop Color="#FF8ACDFF" Offset="1"/>
+                    </LinearGradientBrush></Ellipse.Stroke>
+                </Ellipse>
+                <Ellipse Width="165" Height="165" Stroke="#FF8ACDFF" StrokeThickness="1" Opacity="0.85"/>
+            </Grid>
             <Ellipse x:Name="Face" Width="160" Height="160" Stroke="#FF76ACED" StrokeThickness="1">
                 <Ellipse.Fill><RadialGradientBrush GradientOrigin="0.35,0.2" Center="0.5,0.5" RadiusX="0.85" RadiusY="0.85">
-                    <GradientStop Color="#FF284D70" Offset="0"/>
-                    <GradientStop Color="#FF142C49" Offset="1"/>
+                    <GradientStop Color="#FF248FE8" Offset="0"/>
+                    <GradientStop Color="#FF102B4C" Offset="0.63"/>
+                    <GradientStop Color="#FF0C1726" Offset="1"/>
                 </RadialGradientBrush></Ellipse.Fill>
             </Ellipse>
             <Ellipse x:Name="Sheen" Width="156" Height="156" IsHitTestVisible="False">
                 <Ellipse.Fill><LinearGradientBrush StartPoint="0,0" EndPoint="0,1">
-                    <GradientStop Color="#24FFFFFF" Offset="0"/><GradientStop Color="#00FFFFFF" Offset="0.62"/>
+                    <GradientStop Color="#44FFFFFF" Offset="0"/><GradientStop Color="#08FFFFFF" Offset="0.36"/><GradientStop Color="#00000000" Offset="0.64"/><GradientStop Color="#26000000" Offset="1"/>
                 </LinearGradientBrush></Ellipse.Fill>
             </Ellipse>
             <Canvas x:Name="OrbitTicks" Width="190" Height="190" Opacity="0.55" Visibility="Collapsed" IsHitTestVisible="False">
@@ -102,11 +119,15 @@
             <!-- Rotate the full 190x190 layer, not the partial path's own bounds. -->
             <Grid x:Name="ProgressArc" Width="190" Height="190" Visibility="Collapsed" IsHitTestVisible="False" RenderTransformOrigin="0.5,0.5">
                 <Grid.RenderTransform><RotateTransform x:Name="ArcRotate"/></Grid.RenderTransform>
-                <Path x:Name="RingSegment" Data="M95,7 A88,88 0 0 1 181.663,110.281" Stroke="#FF9BCCFF" StrokeThickness="4"
+                <Path x:Name="RingSegment" Data="M95,7 A88,88 0 0 1 181.663,110.281" Stroke="#FF9BCCFF" StrokeThickness="6"
                       StrokeStartLineCap="Round" StrokeEndLineCap="Round" Stretch="None" HorizontalAlignment="Stretch" VerticalAlignment="Stretch"/>
             </Grid>
-            <Ellipse x:Name="IconWell" Width="82" Height="82" Margin="0,-38,0,0" Fill="#16000000" Stroke="#30FFFFFF" StrokeThickness="1" IsHitTestVisible="False"/>
-            <views:ThreeGearIcon x:Name="Gear" Width="76" Height="70" HorizontalAlignment="Center" VerticalAlignment="Center" Margin="0,-38,0,0" IsHitTestVisible="False"/>
+            <Ellipse x:Name="IconWell" Width="90" Height="90" Margin="0,-38,0,0" Stroke="#FF8ACDFF" StrokeThickness="1.2" IsHitTestVisible="False">
+                <Ellipse.Fill><RadialGradientBrush GradientOrigin="0.48,0.2" RadiusX="0.8" RadiusY="0.8">
+                    <GradientStop Color="#FF102B4C" Offset="0"/><GradientStop Color="#FF0A1421" Offset="1"/>
+                </RadialGradientBrush></Ellipse.Fill>
+            </Ellipse>
+            <views:ThreeGearIcon x:Name="Gear" Width="86" Height="78" HorizontalAlignment="Center" VerticalAlignment="Center" Margin="0,-38,0,0" IsHitTestVisible="False"/>
             <!-- Dedicated lower caption band: separate from icon and status badge, same approved circular art. -->
             <Grid x:Name="CaptionBand" Height="38" Margin="0,120,0,0" VerticalAlignment="Top" IsHitTestVisible="False">
                 <TextBlock x:Name="TxtCaption" Text="{tr:Tr Opt_ScanCaps}" FontWeight="SemiBold" FontSize="15" Foreground="White"
