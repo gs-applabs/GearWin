@@ -218,8 +218,8 @@ namespace OptimizerWpf.Views
             RefreshSelectionActions();
         }
 
-        // Slice-and-dice treemap: area is proportional to the displayed space on
-        // disk only. No minimum width that would inflate tiny entries.
+        // Two-dimensional treemap: area represents only the displayed
+        // space on disk. Tiny entries remain selectable in the existing list.
         private void DrawMap()
         {
             if (MapCanvas == null) return;
@@ -227,12 +227,13 @@ namespace OptimizerWpf.Views
             if (_closed || _snapshot == null || _visible.Count == 0 || MapCanvas.ActualWidth <= 0) return;
             double total = _visible.Where(row => row.Bytes > 0).Sum(row => (double)row.Bytes);
             if (total <= 0) return;
-            double left = 0;
             int index = 0;
-            foreach (var row in _visible.Where(row => row.Bytes > 0))
+            foreach (var tile in DiskTreemapLayout.Build(_visible.Select(row => row.Bytes).ToArray(),
+                MapCanvas.ActualWidth, MapCanvas.ActualHeight))
             {
+                var row = _visible[tile.Index];
                 double share = DisplayedShare(row.Bytes, total);
-                double width = MapCanvas.ActualWidth * share;
+                if (tile.Width <= 0 || tile.Height <= 0) continue;
                 var surface = ((SolidColorBrush)FindResource("CardBgBrush")).Color;
                 var accent = ((SolidColorBrush)FindResource("AccentBrush")).Color;
                 var fill = MapFill(surface, accent, index++);
@@ -241,17 +242,29 @@ namespace OptimizerWpf.Views
                     (total < long.MaxValue ? QuickCleanService.FormatSize((long)total) : total.ToString("N0") + " B") + " · " + share.ToString("P1");
                 var block = new Border
                 {
-                    Width = width, Height = MapCanvas.ActualHeight,
+                    Width = tile.Width, Height = tile.Height,
                     Background = new SolidColorBrush(fill),
                     BorderBrush = new SolidColorBrush(text),
                     ToolTip = tooltip, Tag = row, ClipToBounds = true,
                     Cursor = System.Windows.Input.Cursors.Hand
                 };
-                if (width > 54) block.Child = new TextBlock
+                if (tile.Width > 64 && tile.Height >= 22)
                 {
-                    Text = row.Name, TextTrimming = TextTrimming.CharacterEllipsis,
-                    Foreground = new SolidColorBrush(text), Margin = new Thickness(4)
-                };
+                    var labels = new StackPanel { Margin = new Thickness(4) };
+                    labels.Children.Add(new TextBlock
+                    {
+                        Text = row.Name, TextTrimming = TextTrimming.CharacterEllipsis,
+                        Foreground = new SolidColorBrush(text), FontWeight = FontWeights.SemiBold
+                    });
+                    if (tile.Height >= 44)
+                        labels.Children.Add(new TextBlock
+                        {
+                            Text = share.ToString("P1") + " · " + QuickCleanService.FormatSize(row.Bytes),
+                            TextTrimming = TextTrimming.CharacterEllipsis,
+                            Foreground = new SolidColorBrush(text), FontSize = 10
+                        });
+                    block.Child = labels;
+                }
                 block.MouseLeftButtonUp += async (_, e) =>
                 {
                     e.Handled = true;
@@ -261,9 +274,9 @@ namespace OptimizerWpf.Views
                     if (Mode.SelectedIndex == 0 && CanNavigate(row)) await NavigateAsync(row);
                     else ListResults.Focus();
                 };
-                System.Windows.Controls.Canvas.SetLeft(block, left);
+                System.Windows.Controls.Canvas.SetLeft(block, tile.X);
+                System.Windows.Controls.Canvas.SetTop(block, tile.Y);
                 MapCanvas.Children.Add(block);
-                left += width;
             }
             UpdateMapSelection();
         }
