@@ -39,6 +39,27 @@ public sealed class GamingSourceClosureTests
         Assert.Null(GameLibraryService.ParseSteamManifest(text, @"C:\Steam"));
     }
 
+    [Theory]
+    [InlineData(true,false,false,0,0,false,"Games_Scanning",false)]
+    [InlineData(false,true,false,0,0,false,"Adv_OpNotConfirmed",false)]
+    [InlineData(false,false,false,0,0,false,"Games_LocalLibraryHint",false)]
+    [InlineData(false,false,true,0,0,false,"Games_NoGames",false)]
+    [InlineData(false,false,true,0,0,true,"Adv_OpNotConfirmed",false)]
+    [InlineData(false,false,true,5,0,false,"Games_NoFilterMatches",true)]
+    [InlineData(false,false,true,5,2,false,"",false)]
+    public void LibraryEmptyStatesDoNotConfuseFiltersWithMissingGames(bool scanning,bool failed,bool observed,int all,int shown,bool partial,string key,bool reset)
+    {
+        Assert.Equal((key,reset), GamesMediaView.LibraryEmptyState(scanning,failed,observed,all,shown,partial));
+    }
+
+    [Fact]
+    public void LibraryPresentationKeysExistInEveryLanguage()
+    {
+        foreach (var catalog in LanguageService.AllTranslations.Values)
+            foreach (var key in new[] { "Games_LocalLibraryHint", "Games_NoFilterMatches", "Games_ClearFilters" })
+                Assert.False(string.IsNullOrWhiteSpace(catalog[key]));
+    }
+
     [Fact]
     public void SteamLibrariesAcceptOldAndNewLocalRecordsButRejectNetworkPaths()
     {

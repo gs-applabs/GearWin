@@ -102,7 +102,7 @@ namespace OptimizerWpf.Services
         public System.Collections.Generic.Dictionary<string, System.Collections.Generic.List<string>> HardwareHiddenCards { get; set; } = new();
         // Game identities are provider-scoped, not localized tweak labels.
         public System.Collections.Generic.List<string> FavoriteGameKeys { get; set; } = new();
-        public bool GameLibraryGrid { get; set; }
+        public bool GameLibraryGrid { get; set; } = true;
         public System.Collections.Generic.Dictionary<string, string> GameCoverPaths { get; set; } = new();
         // Explicit user labels only, keyed by the same provider identity as favorites.
         public System.Collections.Generic.Dictionary<string, GameOrganization> GameOrganizations { get; set; } = new();

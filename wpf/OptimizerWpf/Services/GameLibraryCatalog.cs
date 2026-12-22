@@ -28,6 +28,27 @@ internal static class GameLibraryCatalog
         {
             var catalog = LanguageService.AllTranslations[language];
             for (int i = 0; i < keys.Length; i++) catalog.Add(keys[i], values[i]);
+            string[] library = language switch
+            {
+                "el" => new[] { "Τοπικά εγκατεστημένα παιχνίδια από τους launchers σας. Δεν απαιτείται σύνδεση λογαριασμού.", "Δεν υπάρχουν παιχνίδια που να ταιριάζουν στα φίλτρα.", "Εκκαθάριση φίλτρων" },
+                "en" => new[] { "Locally installed games from your launchers. No account sign-in required.", "No games match the filters.", "Clear filters" },
+                "de" => new[] { "Lokal installierte Spiele aus Ihren Launchern. Keine Anmeldung erforderlich.", "Keine Spiele entsprechen den Filtern.", "Filter zurücksetzen" },
+                "fr" => new[] { "Jeux installés localement depuis vos lanceurs. Aucune connexion requise.", "Aucun jeu ne correspond aux filtres.", "Effacer les filtres" },
+                "es" => new[] { "Juegos instalados localmente desde tus lanzadores. No requiere iniciar sesión.", "Ningún juego coincide con los filtros.", "Borrar filtros" },
+                "ko" => new[] { "런처에 로컬로 설치된 게임입니다. 계정 로그인이 필요하지 않습니다.", "필터와 일치하는 게임이 없습니다.", "필터 지우기" },
+                "zh" => new[] { "来自启动器的本地已安装游戏。无需登录账户。", "没有符合筛选条件的游戏。", "清除筛选" },
+                "it" => new[] { "Giochi installati localmente dai launcher. Nessun accesso richiesto.", "Nessun gioco corrisponde ai filtri.", "Azzera filtri" },
+                "ru" => new[] { "Локально установленные игры из ваших лаунчеров. Вход не требуется.", "Нет игр, соответствующих фильтрам.", "Сбросить фильтры" },
+                "ja" => new[] { "ランチャーからローカルにインストールされたゲーム。サインイン不要。", "フィルターに一致するゲームがありません。", "フィルターをクリア" },
+                "pt" => new[] { "Jogos instalados localmente pelos seus launchers. Sem início de sessão.", "Nenhum jogo corresponde aos filtros.", "Limpar filtros" },
+                "tr" => new[] { "Başlatıcılardaki yerel kurulu oyunlar. Hesap girişi gerekmez.", "Filtrelerle eşleşen oyun yok.", "Filtreleri temizle" },
+                "ar" => new[] { "الألعاب المثبتة محليًا من المشغلات. لا يلزم تسجيل الدخول.", "لا توجد ألعاب تطابق عوامل التصفية.", "مسح عوامل التصفية" },
+                "hi" => new[] { "लॉन्चर से स्थानीय रूप से इंस्टॉल गेम। साइन इन आवश्यक नहीं।", "फ़िल्टर से मेल खाने वाला कोई गेम नहीं।", "फ़िल्टर साफ़ करें" },
+                _ => new[] { "Locally installed games from your launchers. No account sign-in required.", "No games match the filters.", "Clear filters" }
+            };
+            catalog.Add("Games_LocalLibraryHint", library[0]);
+            catalog.Add("Games_NoFilterMatches", library[1]);
+            catalog.Add("Games_ClearFilters", library[2]);
         }
     }
 }

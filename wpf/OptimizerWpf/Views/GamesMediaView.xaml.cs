@@ -366,6 +366,7 @@ namespace OptimizerWpf.Views
             ListGameTweaks.ItemsSource = _gameTweakRows;
             _gamesLoading = false;
             ShowDriverFreshnessHint();
+            RefreshLibraryEmptyState();
 
             if (s_gamesCache is { } cached)
             {
@@ -440,6 +441,7 @@ namespace OptimizerWpf.Views
             BarGameLibraryScan.IsIndeterminate = true;
             BarGameLibraryScan.Visibility = Visibility.Visible;
             TxtGamesSummary.Text = LanguageService.T("Games_Scanning");
+            RefreshLibraryEmptyState();
             using var busy = StatusService.BeginKeyScope("Games_Scanning");
             try
             {
@@ -478,6 +480,7 @@ namespace OptimizerWpf.Views
                 RefreshGameExportAvailability();
                 BarGameLibraryScan.IsIndeterminate = false;
                 BarGameLibraryScan.Visibility = Visibility.Collapsed;
+                RefreshLibraryEmptyState();
             }
         }
 
@@ -533,6 +536,42 @@ namespace OptimizerWpf.Views
         { if (sender is Button { Tag: IGameDetailPage page }) page.Move(-1); }
         private void GameDetailNext_Click(object sender, RoutedEventArgs e)
         { if (sender is Button { Tag: IGameDetailPage page }) page.Move(1); }
+        internal static (string Key, bool Reset) LibraryEmptyState(bool scanning, bool failed, bool observed, int all, int shown, bool partial)
+        {
+            if (shown > 0) return ("", false);
+            if (scanning) return ("Games_Scanning", false);
+            if (failed) return ("Adv_OpNotConfirmed", false);
+            if (!observed) return ("Games_LocalLibraryHint", false);
+            if (all > 0) return ("Games_NoFilterMatches", true);
+            return (partial ? "Adv_OpNotConfirmed" : "Games_NoGames", false);
+        }
+
+        private void RefreshLibraryEmptyState()
+        {
+            if (LibraryEmptyPanel == null) return;
+            var state = LibraryEmptyState(_gameScanInFlight, _gameScanFailed, _gameInventorySnapshot != null,
+                _allGames.Count, _visibleGroups.Count, _incompleteProviders.Count != 0);
+            LibraryEmptyPanel.Visibility = state.Key.Length == 0 ? Visibility.Collapsed : Visibility.Visible;
+            TxtLibraryEmpty.Text = state.Key.Length == 0 ? "" : LanguageService.T(state.Key);
+            BtnResetGameFilters.Visibility = state.Reset ? Visibility.Visible : Visibility.Collapsed;
+        }
+
+        private void ResetGameFilters_Click(object sender, RoutedEventArgs e)
+        {
+            _gamesLoading = true;
+            try
+            {
+                CmbLauncher.SelectedIndex = 0;
+                TxtGameSearch.Clear();
+                TxtGameOrganizationFilter.Clear();
+                ChkFavoriteGames.IsChecked = false;
+                ChkPendingGames.IsChecked = false;
+            }
+            finally { _gamesLoading = false; }
+            _libraryPage = 0;
+            ApplyFilter();
+        }
+
         private void ApplyLibraryLayout()
         {
             bool grid = ChkGameGrid.IsChecked == true;
@@ -699,6 +738,7 @@ namespace OptimizerWpf.Views
                     filtered.Count(g => g.UpdatePending));
             if ((!_gameScanInFlight || scanResolved) && _incompleteProviders.Count != 0)
                 TxtGamesSummary.Text += "\n" + string.Format(LanguageService.T("Visual_GameScanPartial"), string.Join(", ", _incompleteProviders));
+            RefreshLibraryEmptyState();
             _coverLoad?.Cancel();
             if (IsLoaded && ListGames.IsVisible) LoadCoversAsync(_visibleGroups.Select(g => g.Selected).ToArray());
         }
@@ -790,8 +830,10 @@ namespace OptimizerWpf.Views
                 var image = new System.Windows.Media.Imaging.BitmapImage();
                 image.BeginInit();
                 image.CacheOption = System.Windows.Media.Imaging.BitmapCacheOption.OnLoad;
-                if (frame.PixelWidth >= frame.PixelHeight) image.DecodePixelWidth = 144;
-                else image.DecodePixelHeight = 216;
+                // Retain genuine local image detail for the 190x254 DIP
+                // cover at high DPI. Never enlarge a small source at decode.
+                if (frame.PixelWidth >= frame.PixelHeight) image.DecodePixelWidth = Math.Min(512, frame.PixelWidth);
+                else image.DecodePixelHeight = Math.Min(768, frame.PixelHeight);
                 image.StreamSource = input;
                 image.EndInit();
                 image.Freeze();

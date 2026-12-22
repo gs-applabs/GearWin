@@ -28,7 +28,7 @@
                     <Border x:Name="GameCover" Width="60" Height="84" BorderBrush="{DynamicResource CardBorderBrush}" BorderThickness="1" Background="{DynamicResource BtnDefaultBrush}" CornerRadius="{DynamicResource AppCornerRadius}" VerticalAlignment="Top">
                         <Grid>
                             <views:HeaderGlyphIcon x:Name="MissingCoverGlyph" Visibility="Collapsed" Kind="Gamepad" Width="28" Height="28" HorizontalAlignment="Center" VerticalAlignment="Center"/>
-                            <Image Source="{Binding Cover}" Stretch="Uniform" IsHitTestVisible="False"/>
+                            <Image Source="{Binding Cover}" Stretch="Uniform" RenderOptions.BitmapScalingMode="HighQuality" IsHitTestVisible="False"/>
                         </Grid>
                     </Border>
                     <StackPanel x:Name="GameDetails" Grid.Column="1" Margin="4,0,0,0">
@@ -222,8 +222,8 @@
                     <Setter TargetName="GameCardRoot" Property="Width" Value="220"/>
                     <Setter TargetName="GameCardRoot" Property="Margin" Value="4"/>
                     <Setter TargetName="GameCover" Property="Grid.ColumnSpan" Value="2"/>
-                    <Setter TargetName="GameCover" Property="Width" Value="164"/>
-                    <Setter TargetName="GameCover" Property="Height" Value="224"/>
+                    <Setter TargetName="GameCover" Property="Width" Value="190"/>
+                    <Setter TargetName="GameCover" Property="Height" Value="254"/>
                     <Setter TargetName="GameCover" Property="HorizontalAlignment" Value="Center"/>
                     <Setter TargetName="GameDetails" Property="Grid.Row" Value="1"/>
                     <Setter TargetName="GameDetails" Property="Grid.Column" Value="0"/>
@@ -268,14 +268,17 @@
             <!-- ===== Παιχνίδια ===== -->
 
             <!-- Βιβλιοθήκη -->
-            <Border Style="{StaticResource CardStyle}">
+            <Border x:Name="GameLibraryCard" Style="{StaticResource CardStyle}" AutomationProperties.AutomationId="games.library">
                 <StackPanel>
                     <Grid Margin="0,0,0,10">
                         <Grid.ColumnDefinitions><ColumnDefinition Width="Auto"/><ColumnDefinition Width="*"/></Grid.ColumnDefinitions>
                         <Border Grid.Column="0" Style="{StaticResource GearWinSectionGlyphStyle}">
-                            <views:HeaderGlyphIcon Kind="Gamepad" Width="16" Height="16" HorizontalAlignment="Center" VerticalAlignment="Center"/>
+                            <views:HeaderGlyphIcon Kind="Gamepad" Width="22" Height="22" HorizontalAlignment="Center" VerticalAlignment="Center"/>
                         </Border>
-                        <TextBlock VerticalAlignment="Center" TextWrapping="Wrap" Grid.Column="1" Text="{tr:Tr Games_LibraryTitle}" Style="{StaticResource CardTitleStyle}"/>
+                        <StackPanel Grid.Column="1" VerticalAlignment="Center">
+                            <TextBlock TextWrapping="Wrap" Text="{tr:Tr Games_LibraryTitle}" Style="{StaticResource CardTitleStyle}" FontSize="24"/>
+                            <TextBlock Text="{tr:Tr Games_LocalLibraryHint}" Style="{StaticResource SubTextStyle}" TextWrapping="Wrap" Margin="0,3,0,0"/>
+                        </StackPanel>
                     </Grid>
                     <Grid Margin="0,0,0,10">
                         <Grid.RowDefinitions><RowDefinition Height="Auto"/><RowDefinition Height="Auto"/></Grid.RowDefinitions>
@@ -285,22 +288,6 @@
                         <TextBox x:Name="TxtGameSearch" Grid.Row="1" Grid.ColumnSpan="2" Margin="0,8,0,0" MinHeight="36" VerticalContentAlignment="Center" Padding="8,0" TextChanged="Filter_TextChanged"
                                  ToolTip="{tr:Tr Games_SearchHint}" AutomationProperties.Name="{tr:Tr Games_SearchHint}"/>
                     </Grid>
-                    <Border Style="{StaticResource GearWinInsetPanelStyle}" BorderBrush="{DynamicResource CardBorderBrush}" BorderThickness="1" Padding="10" Margin="0,0,0,10">
-                        <StackPanel>
-                            <TextBlock x:Name="TxtProviderHubTitle" Foreground="{DynamicResource CardTitleTextBrush}" FontWeight="SemiBold" TextWrapping="Wrap" Margin="0,0,0,6"/>
-                            <ItemsControl x:Name="ProviderHubItems">
-                                <ItemsControl.ItemsPanel>
-                                    <ItemsPanelTemplate><WrapPanel/></ItemsPanelTemplate>
-                                </ItemsControl.ItemsPanel>
-                                <ItemsControl.ItemTemplate>
-                                    <DataTemplate>
-                                        <Button views:HeaderGlyphIcon.ActionKind="Gamepad" Content="{Binding Label}" Tag="{Binding Provider}" IsEnabled="{Binding Available}" ToolTip="{Binding Hint}" AutomationProperties.HelpText="{Binding Hint}" Click="BtnProviderHub_Click" Style="{StaticResource FlatButtonStyle}" MinHeight="36" Padding="12,6" Margin="0,0,6,6"/>
-                                    </DataTemplate>
-                                </ItemsControl.ItemTemplate>
-                            </ItemsControl>
-                            <TextBlock x:Name="TxtProviderHubHint" Style="{StaticResource SubTextStyle}" TextWrapping="Wrap"/>
-                        </StackPanel>
-                    </Border>
                     <ProgressBar SnapsToDevicePixels="True" Background="{DynamicResource CardBorderBrush}" Foreground="{DynamicResource AccentBrush}" x:Name="BarGameLibraryScan" Height="7" Visibility="Collapsed" Margin="0,0,0,8" AutomationProperties.Name="{tr:Tr Games_Scanning}"/>
                     <Button views:HeaderGlyphIcon.ActionKind="Document" x:Name="BtnExportGameInventory" IsEnabled="False" Content="{tr:Tr Games_ExportInventory}" Style="{StaticResource FlatButtonStyle}"
                             HorizontalAlignment="Left" Margin="0,0,0,8" Padding="12,6" Click="BtnExportGameInventory_Click"/>
@@ -318,12 +305,35 @@
                     <TextBlock Text="{tr:Tr GameOrg_Filter}" Style="{StaticResource SubTextStyle}" TextWrapping="Wrap" Margin="0,0,0,4"/>
                     <TextBox x:Name="TxtGameOrganizationFilter" MaxLength="64" MinHeight="34" Margin="0,0,0,8" Padding="8,4" TextChanged="Filter_TextChanged" AutomationProperties.Name="{tr:Tr GameOrg_Filter}" ToolTip="{tr:Tr GameOrg_Filter}"/>
                     <ProgressBar SnapsToDevicePixels="True" Background="{DynamicResource CardBorderBrush}" Foreground="{DynamicResource AccentBrush}" x:Name="BarGameCoverProgress" Height="5" Visibility="Collapsed" Margin="0,0,0,8" AutomationProperties.Name="{tr:Tr Games_LibraryTitle}"/>
-                    <ItemsControl x:Name="ListGames" ItemTemplate="{StaticResource GameProviderGroupTemplate}"/>
+                    <Border x:Name="LibraryEmptyPanel" Style="{StaticResource GearWinInsetPanelStyle}" Padding="18" Margin="0,0,0,8" Visibility="Collapsed">
+                        <StackPanel HorizontalAlignment="Center">
+                            <views:HeaderGlyphIcon Kind="Gamepad" Width="52" Height="52" HorizontalAlignment="Center"/>
+                            <TextBlock x:Name="TxtLibraryEmpty" Style="{StaticResource SubTextStyle}" TextWrapping="Wrap" TextAlignment="Center" Margin="0,8,0,8"/>
+                            <Button x:Name="BtnResetGameFilters" Content="{tr:Tr Games_ClearFilters}" Style="{StaticResource FlatButtonStyle}" Padding="14,7" HorizontalAlignment="Center" Click="ResetGameFilters_Click" Visibility="Collapsed"/>
+                        </StackPanel>
+                    </Border>
+                    <ItemsControl x:Name="ListGames" ItemTemplate="{StaticResource GameProviderGroupTemplate}" AutomationProperties.Name="{tr:Tr Games_LibraryTitle}"/>
                     <StackPanel Orientation="Horizontal" HorizontalAlignment="Center" Margin="0,8,0,0">
                         <Button x:Name="BtnGamePrev" Content="‹" AutomationProperties.Name="{tr:Tr Guide_Back}" Style="{StaticResource FlatButtonStyle}" Click="GamePrev_Click"/>
                         <TextBlock x:Name="TxtGamePage" AutomationProperties.LiveSetting="Polite" VerticalAlignment="Center" Foreground="{DynamicResource TextBrush}" Margin="12,0"/>
                         <Button x:Name="BtnGameNext" Content="›" AutomationProperties.Name="{tr:Tr Guide_Next}" Style="{StaticResource FlatButtonStyle}" Click="GameNext_Click"/>
                     </StackPanel>
+                    <Border Style="{StaticResource GearWinInsetPanelStyle}" BorderBrush="{DynamicResource CardBorderBrush}" BorderThickness="1" Padding="10" Margin="0,10,0,0">
+                        <StackPanel>
+                            <TextBlock x:Name="TxtProviderHubTitle" Foreground="{DynamicResource CardTitleTextBrush}" FontWeight="SemiBold" TextWrapping="Wrap" Margin="0,0,0,6"/>
+                            <ItemsControl x:Name="ProviderHubItems">
+                                <ItemsControl.ItemsPanel>
+                                    <ItemsPanelTemplate><WrapPanel/></ItemsPanelTemplate>
+                                </ItemsControl.ItemsPanel>
+                                <ItemsControl.ItemTemplate>
+                                    <DataTemplate>
+                                        <Button views:HeaderGlyphIcon.ActionKind="Gamepad" Content="{Binding Label}" Tag="{Binding Provider}" IsEnabled="{Binding Available}" ToolTip="{Binding Hint}" AutomationProperties.HelpText="{Binding Hint}" Click="BtnProviderHub_Click" Style="{StaticResource FlatButtonStyle}" MinHeight="36" Padding="12,6" Margin="0,0,6,6"/>
+                                    </DataTemplate>
+                                </ItemsControl.ItemTemplate>
+                            </ItemsControl>
+                            <TextBlock x:Name="TxtProviderHubHint" Style="{StaticResource SubTextStyle}" TextWrapping="Wrap"/>
+                        </StackPanel>
+                    </Border>
                 </StackPanel>
             </Border>
 

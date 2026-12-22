@@ -213,7 +213,7 @@ namespace OptimizerWpf.Tests
                 ["Services/BloatwareReviewReasonCatalog.cs"] = 8,
                 ["Services/BloatwareSignatureCatalog.cs"] = 11,
                 // Reviewed three Greek labels in the registered 14-language game-library shard.
-                ["Services/GameLibraryCatalog.cs"] = 3,
+                ["Services/GameLibraryCatalog.cs"] = 6,
                 // Complete registered 14-language user organization controls.
                 ["Services/GameOrganizationCatalog.cs"] = 6,
                 ["Services/HealthEvidenceCatalog.cs"] = 1,

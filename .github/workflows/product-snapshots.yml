@@ -292,6 +292,45 @@ jobs:
                   }
                   finally { window.Close(); }
               }
+              static void CaptureGameLibrary(string output,int theme)
+              {
+                  var view=new GamesMediaView();
+                  var card=(FrameworkElement)view.FindName("GameLibraryCard");
+                  var list=(System.Windows.Controls.ItemsControl)view.FindName("ListGames");
+                  ((System.Windows.Controls.CheckBox)view.FindName("ChkGameGrid")).IsChecked=true;
+                  typeof(GamesMediaView).GetMethod("ApplyLibraryLayout",System.Reflection.BindingFlags.NonPublic|System.Reflection.BindingFlags.Instance)!.Invoke(view,null);
+                  ((System.Windows.Controls.TextBlock)view.FindName("TxtGamesSummary")).Text="CI FIXTURE — NOT INSTALLED GAMES";
+                  var empty=(FrameworkElement)view.FindName("LibraryEmptyPanel");
+                  ((System.Windows.Controls.TextBlock)view.FindName("TxtLibraryEmpty")).Text="CI FIXTURE — empty library";
+                  empty.Visibility=Visibility.Visible;
+                  list.ItemsSource=Array.Empty<GameProviderGroupVm>();
+                  void Shot(string state)
+                  {
+                      card.Measure(new Size(920,double.PositiveInfinity));
+                      card.Arrange(new Rect(0,0,920,card.DesiredSize.Height));
+                      card.UpdateLayout();
+                      SaveDeck(card,Path.Combine(output,$"{theme}-games-library-{state}.png"));
+                  }
+                  Shot("empty");
+                  empty.Visibility=Visibility.Collapsed;
+                  var providers=new[]{"Steam","Epic","GOG"};
+                  var colors=new[]{Colors.SteelBlue,Colors.DarkSlateBlue,Colors.DarkCyan};
+                  var groups=new System.Collections.Generic.List<GameProviderGroupVm>();
+                  for(int i=0;i<3;i++)
+                  {
+                      var row=new GameRowVm(new GameEntry(providers[i],(i+1).ToString(),"CI fixture game "+(i+1),"",((long)i+1)<<30,null,i==1,null,null,null));
+                      // Original geometric CI-only art; no fake game publisher cover.
+                      var art=new DrawingGroup();
+                      art.Children.Add(new GeometryDrawing(new SolidColorBrush(colors[i]),null,new RectangleGeometry(new Rect(0,0,190,254))));
+                      art.Children.Add(new GeometryDrawing(new SolidColorBrush(Color.FromArgb(120,255,255,255)),null,new EllipseGeometry(new Point(95,94),56,56)));
+                      art.Children.Add(new GeometryDrawing(Brushes.White,null,Geometry.Parse("M72,90 H118 V132 H72 Z")));
+                      art.Freeze();
+                      var cover=new DrawingImage(art);cover.Freeze();row.Cover=cover;
+                      groups.Add(new GameProviderGroupVm(new[]{row}));
+                  }
+                  list.ItemsSource=groups;
+                  Shot("populated");
+              }
               [Fact]
               public void CaptureAllMainPages()
               {
@@ -319,6 +358,7 @@ jobs:
                               CaptureStorageMap(output,theme);
                               CaptureMigrationEvidence(output,theme);
                               CaptureMaintenanceReceipt(output,theme);
+                              CaptureGameLibrary(output,theme);
                               foreach(var tag in new[]{"Home","Bloatware","Health","Network","GamesMedia","Tweaks","System"})
                               {
                                   int count=TabLayout.SubPages(tag)?.Count ?? 1;
@@ -386,6 +426,9 @@ jobs:
           } }
           foreach ($theme in @(0,1)) { foreach ($width in @(820,440)) {
             if (!(Test-Path (Join-Path $src "$theme-maintenance-receipt-$width.png"))) { throw "Missing maintenance receipt: $theme/$width" }
+          } }
+          foreach ($theme in @(0,1)) { foreach ($state in @('empty','populated')) {
+            if (!(Test-Path (Join-Path $src "$theme-games-library-$state.png"))) { throw "Missing game library: $theme/$state" }
           } }
           Add-Type -AssemblyName System.Drawing
           foreach ($file in $files) {
