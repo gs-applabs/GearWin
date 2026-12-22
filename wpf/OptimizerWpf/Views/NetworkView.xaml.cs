@@ -365,19 +365,26 @@ namespace OptimizerWpf.Views
             TxtDnsInspection.Text = LanguageService.T("Adv_Scanning");
             try
             {
-                var observations = await Task.Run(async () =>
+                var result = await Task.Run(async () =>
                 {
-                    return await DnsRestore.InspectAsync(DnsRestore.WindowsHost().ActiveAdapters, DnsRestore.ObserveRegistry, token);
+                    var observations = await DnsRestore.InspectAsync(DnsRestore.WindowsHost().ActiveAdapters, DnsRestore.ObserveRegistry, token);
+                    var names = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
+                    if (observations is { Rows.Count: > 0 })
+                    {
+                        foreach (var adapter in System.Net.NetworkInformation.NetworkInterface.GetAllNetworkInterfaces())
+                            if (Guid.TryParse(adapter.Id, out var guid)) names.TryAdd(guid.ToString("B"), adapter.Name);
+                    }
+                    return (observations, names);
                 }, token);
                 if (token.IsCancellationRequested || !IsLoaded) return;
-                RenderDnsInspection(observations);
+                RenderDnsInspection(result.observations, result.names);
             }
             catch (OperationCanceledException) { }
             catch (Exception ex) { if (!token.IsCancellationRequested && IsLoaded) TxtDnsInspection.Text = UserError.Text(ex); }
             finally { if (!token.IsCancellationRequested && IsLoaded) BtnDnsInspect.IsEnabled = true; }
         }
 
-        private void RenderDnsInspection(DnsRestore.Inspection? observations)
+        private void RenderDnsInspection(DnsRestore.Inspection? observations, IReadOnlyDictionary<string, string> names)
         {
             DnsInspectionPanel.Visibility = observations is { Rows.Count: > 0 } ? Visibility.Visible : Visibility.Collapsed;
             if (observations == null)
@@ -388,13 +395,12 @@ namespace OptimizerWpf.Views
             BarDnsCoverage.Maximum = observations.Rows.Count;
             BarDnsCoverage.Value = observations.Readable;
             TxtDnsReview.Text = LanguageService.T(observations.CanReviewChange ? "Dns_ReviewObserved" : "Dns_ReviewBlocked");
-            var interfaces = System.Net.NetworkInformation.NetworkInterface.GetAllNetworkInterfaces();
             string Family(string state, string? value) => state == "automatic" ? LanguageService.T("Network_DnsReset")
                 : state == "static" && value != null ? value : LanguageService.T("Dash_Unknown");
             TxtDnsInspection.Text = string.Join(Environment.NewLine, observations.Rows.Select(row =>
             {
-                var adapter = interfaces.FirstOrDefault(n => Guid.TryParse(n.Id, out var a) && Guid.TryParse(row.Id, out var b) && a == b);
-                return $"{adapter?.Name ?? row.Id} | IPv4: {Family(row.Evidence.V4State, row.Evidence.V4Value)} | IPv6: {Family(row.Evidence.V6State, row.Evidence.V6Value)}";
+                string name = names.TryGetValue(row.Id, out var value) ? value : row.Id;
+                return $"{name} | IPv4: {Family(row.Evidence.V4State, row.Evidence.V4Value)} | IPv6: {Family(row.Evidence.V6State, row.Evidence.V6Value)}";
             }));
         }
 

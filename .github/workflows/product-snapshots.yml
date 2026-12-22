@@ -292,6 +292,37 @@ jobs:
                   }
                   finally { window.Close(); }
               }
+              static void CaptureDnsReview(string output,int theme)
+              {
+                  var view=new NetworkView();
+                  var panel=(System.Windows.Controls.Border)view.FindName("DnsInspectionPanel");
+                  var names=new System.Collections.Generic.Dictionary<string,string>(StringComparer.OrdinalIgnoreCase);
+                  const string first="{11111111-2222-3333-4444-555555555555}";
+                  const string second="{AAAAAAAA-BBBB-CCCC-DDDD-EEEEEEEEEEEE}";
+                  names[first]="CI fixture adapter A";names[second]="CI fixture adapter B";
+                  var complete=new DnsRestore.InspectionRow(first,new DnsRestore.RegistryObservation(
+                      new DnsServers("192.0.2.1",""),"static","automatic","192.0.2.1",""));
+                  var unknown=new DnsRestore.InspectionRow(second,new DnsRestore.RegistryObservation(
+                      null,"static","missing-key","192.0.2.2",null));
+                  var method=typeof(NetworkView).GetMethod("RenderDnsInspection",System.Reflection.BindingFlags.NonPublic|System.Reflection.BindingFlags.Instance)!;
+                  foreach(var state in new[]{"observed","blocked"})
+                  {
+                      var rows=state=="observed"?new[]{complete}:new[]{complete,unknown};
+                      method.Invoke(view,new object[]{new DnsRestore.Inspection(rows),names});
+                      var surface=(FrameworkElement)panel.Parent;
+                      var label=new System.Windows.Controls.TextBlock{Text="CI FIXTURE — NO DNS CHANGE",TextWrapping=TextWrapping.Wrap};
+                      var stack=(System.Windows.Controls.StackPanel)panel.Child;
+                      stack.Children.Insert(0,label);
+                      try
+                      {
+                          surface.Measure(new Size(820,double.PositiveInfinity));
+                          surface.Arrange(new Rect(0,0,820,surface.DesiredSize.Height));
+                          surface.UpdateLayout();
+                          SaveDeck(surface,Path.Combine(output,$"{theme}-dns-review-{state}.png"));
+                      }
+                      finally { stack.Children.Remove(label); }
+                  }
+              }
               static void CaptureGameLibrary(string output,int theme)
               {
                   var view=new GamesMediaView();
@@ -400,6 +431,7 @@ jobs:
                               CaptureMigrationEvidence(output,theme);
                               CaptureMaintenanceReceipt(output,theme);
                               CaptureGameLibrary(output,theme);
+                              CaptureDnsReview(output,theme);
                               foreach(var tag in new[]{"Home","Bloatware","Health","Network","GamesMedia","Tweaks","System"})
                               {
                                   int count=TabLayout.SubPages(tag)?.Count ?? 1;
@@ -479,6 +511,9 @@ jobs:
               if (!(Test-Path (Join-Path $src "$theme-updater-$design-$state.png"))) { throw "Missing updater design: $theme/$design/$state" }
             } }
           }
+          foreach ($theme in @(0,1)) { foreach ($state in @('observed','blocked')) {
+            if (!(Test-Path (Join-Path $src "$theme-dns-review-$state.png"))) { throw "Missing DNS review: $theme/$state" }
+          } }
           Add-Type -AssemblyName System.Drawing
           foreach ($file in $files) {
             $image = [Drawing.Image]::FromFile($file.FullName)
