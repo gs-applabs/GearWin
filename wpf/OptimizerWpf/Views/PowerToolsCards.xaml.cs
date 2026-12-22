@@ -769,7 +769,8 @@ namespace OptimizerWpf.Views
             RefreshFrameActions();
             BtnStartBenchmark.IsEnabled = CmbBenchmarkDrive.IsEnabled = false;
             BtnCancelBenchmark.IsEnabled = true;
-            TxtBenchWrite.Text = "--"; TxtBenchRead.Text = "--";
+            ClearBenchmarkVisual(DiskBenchmarkVisual);
+            TxtBenchWrite.Text = "—"; TxtBenchRead.Text = "—";
             BarBenchmark.Value = 0;
             BarBenchmark.IsIndeterminate = true;
             TxtBenchmarkPhase.Text = LanguageService.T("System_Benchmark");
@@ -805,6 +806,18 @@ namespace OptimizerWpf.Views
                 var delta = BenchmarkComparison.Compare(previous, result);
                 _benchmarkReport = BenchmarkReport.Create(result, previous, history.Saved);
                 if (BenchmarkComparison.IsComparable(result)) _previousBenchmark = result;
+                if (delta != null && previous != null && IsLoaded)
+                {
+                    var writeLabel = LanguageService.T("System_Write");
+                    var readLabel = LanguageService.T("System_Read");
+                    var earlier = BenchmarkTimestamp(previous.CapturedAtUtc);
+                    var current = BenchmarkTimestamp(result.CapturedAtUtc);
+                    AppendBenchmarkBars(DiskBenchmarkVisual, "MiB/s",
+                        ($"{writeLabel} · {earlier}", previous.WriteMbps),
+                        ($"{writeLabel} · {current}", result.WriteMbps),
+                        ($"{readLabel} · {earlier}", previous.ReadMbps),
+                        ($"{readLabel} · {current}", result.ReadMbps));
+                }
                 TxtBenchmarkPhase.Text = LanguageService.T("Sys_Completed") + "\n" +
                     (delta != null && previous != null
                         ? string.Format(LanguageService.T("Benchmark_PreviousComparison"),
