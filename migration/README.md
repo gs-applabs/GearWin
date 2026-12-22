@@ -60,6 +60,18 @@ The 1 Mi-character input is parsed as smartctl JSON format 1. Acquisition errors
 
 Use `health --smart-device sda --html` (replace `sda` with an observed whole device name, not a path). The optional smartmontools executable must already be installed in a standard system directory and accessible with the caller’s existing permissions. Only `-j -H -A` are issued, without a shell, automatic elevation, self-tests or configuration changes. This operation may wake a sleeping disk. Linux x64 statx, matching block-device major/minor and sysfs disk sequence before/after, and matching smartctl report name/exit status are required; older kernels, partitions, virtual devices and inaccessible or ambiguous results fail closed. The selected-device observation is separate from imported evidence and does not establish physical identity or future reliability. No automatic installation of smartmontools is attempted.
 
+## Native Linux desktop (development)
+
+Native Tk/ttk widgets use the existing .NET 11 diagnostics CLI as sole provider. Overview, Storage, Sensors and explicit SMART tabs, light/dark mode and JSON export. No browser, polling service or automatic privileged action. Build on a Debian/Ubuntu x64 system with .NET 11 SDK, python3-tk and dpkg-deb:
+
+```sh
+bash linux/desktop/build-package.sh
+sudo apt install ./build/linux-desktop/gearwin-linux_0.7.0~dev1_amd64.deb
+/opt/gearwin-linux/gearwin-linux
+```
+
+A relocatable tar.gz is also generated; it requires Python 3/Tk and the platform libraries of the self-contained Linux x64 .NET runtime. Optional SMART requires separately installed smartmontools. Remove with `sudo apt remove gearwin-linux`. GitHub native GUI tests run under Xvfb on Ubuntu 22.04 and 24.04 with actual local kernel observations. Not full Windows feature parity, all-distro acceptance, physical SMART or release certification.
+
 ## Windows graphical planning
 
 In System & Tools → Tools below System Image Backup, export the installed-app inventory and the computer profile as JSON. Choose Create application plan, select the mapping manifest, source inventory and destination profile, then save the report. These use the same strict document contract and planner as the CLI. The report preserves unresolved/manual entries and inventory warnings; a bounded on-screen preview shows the first 200 entries and the complete report is saved as JSON. No command is executed. Windows GUI inventory supplements uninstall registrations with the shared current-user non-framework, non-resource packaged-app scan (Store and non-Store family identity and version). This broader read-only scan is separate from removable Store app eligibility for the UWP manager. Other users, provisioning, optional package types and automatic portable discovery remain incomplete. The CLI registry inventory alone does not include this supplement. For Linux, export the profile/inventory with the CLI. The Windows planning card also offers an explicit local installed-package check: it uses the current PC profile rather than importing a remote target, queries WinGet inventory once without accepting new source agreements, and matches exact IDs and explicit sources. It reports installed/not confirmed/unsupported separately, without checking remote package availability, compatibility or running installation commands. Windows CLI live WinGet verification remains unsupported; Linux metadata verification remains a destination CLI operation.

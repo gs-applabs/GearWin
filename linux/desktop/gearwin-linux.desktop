@@ -1,0 +1,8 @@
+[Desktop Entry]
+Type=Application
+Name=GearWin Linux
+Comment=Read-only system diagnostics and storage observations
+Exec=/opt/gearwin-linux/gearwin-linux
+Icon=utilities-system-monitor
+Terminal=false
+Categories=System;Monitor;

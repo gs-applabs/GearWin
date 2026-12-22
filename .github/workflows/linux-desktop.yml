@@ -1,0 +1,48 @@
+name: Linux desktop
+on:
+  workflow_dispatch:
+  push:
+    branches: [chatgpt/r41-current-source-closure, release/7.1.0-certification, release/7.1.0.2-certification]
+    paths:
+      - 'linux/desktop/**'
+      - 'migration/**'
+      - '.github/workflows/linux-desktop.yml'
+permissions:
+  contents: read
+jobs:
+  native:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-22.04, ubuntu-24.04]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: 11.0.x
+      - name: Native GUI and package tools
+        run: sudo apt-get update && sudo apt-get install -y python3-tk xvfb xauth imagemagick
+      - name: Core tests
+        run: dotnet test migration/GearWin.Migration.Tests -c Release --logger "console;verbosity=normal"
+      - name: Publish and install development package
+        run: |
+          bash linux/desktop/build-package.sh "$RUNNER_TEMP/gearwin-linux"
+          sudo apt-get install -y "$RUNNER_TEMP/gearwin-linux/gearwin-linux_0.7.0~dev1_amd64.deb"
+          test -x /opt/gearwin-linux/gearwin-linux
+      - name: Native desktop live observation and screenshots
+        run: |
+          xvfb-run -a -s '-screen 0 1280x900x24' python3 linux/desktop/smoke.py --backend /opt/gearwin-linux/backend/GearWin.Migration.Cli --output "$RUNNER_TEMP/gearwin-linux/screenshots"
+          test "$(find "$RUNNER_TEMP/gearwin-linux/screenshots" -name '*.png' | wc -l)" = 8
+      - name: Uninstall and verify
+        run: |
+          sudo dpkg -r gearwin-linux
+          test ! -e /opt/gearwin-linux/gearwin-linux
+          test ! -e /usr/share/applications/gearwin-linux.desktop
+      - uses: actions/upload-artifact@v4
+        with:
+          name: gearwin-linux-desktop-${{ matrix.os }}
+          path: ${{ runner.temp }}/gearwin-linux
+          if-no-files-found: error
+          retention-days: 30
