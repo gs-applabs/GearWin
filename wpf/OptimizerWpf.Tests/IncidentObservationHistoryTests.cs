@@ -26,6 +26,41 @@ public sealed class IncidentObservationHistoryTests
     }
 
     [Fact]
+    public void LatestConflictingValuesRemainUnknownInEitherOrderAndHaveNoChartBar()
+    {
+        foreach (bool reversed in new[] { false, true })
+        {
+            var state = new IncidentObservationHistory.State();
+            state.Record(T0.AddSeconds(-10), IncidentMetric.Cpu, 25);
+            foreach (int value in reversed ? new[] { 70, 30 } : new[] { 30, 70 })
+                state.Record(T0.AddSeconds(-2), IncidentMetric.Cpu, value);
+            var replay = state.Capture().Before(T0);
+            var row = Assert.Single(replay.Metrics);
+            Assert.Equal(T0.AddSeconds(-2), row.At);
+            Assert.Null(row.Percent);
+            Assert.Empty(replay.Baselines);
+            Assert.Empty(OptimizerWpf.Views.HealthTimelineWindow.BuildMetricVisuals(replay));
+            Assert.Contains("—", OptimizerWpf.Views.HealthTimelineWindow.ReplayText(replay));
+        }
+    }
+
+    [Fact]
+    public void SimultaneousDriveScopesAreNotMergedAndIdenticalObservationsRemainKnown()
+    {
+        var state = new IncidentObservationHistory.State();
+        state.Record(T0.AddSeconds(-2), IncidentMetric.DiskCapacity, 20, "C:");
+        state.Record(T0.AddSeconds(-2), IncidentMetric.DiskCapacity, 20, "D:");
+        state.Record(T0.AddSeconds(-2), IncidentMetric.Gpu, 0);
+        state.Record(T0.AddSeconds(-2), IncidentMetric.Gpu, 0);
+        var replay = state.Capture().Before(T0);
+        var disk = replay.Metrics.Single(m => m.Metric == IncidentMetric.DiskCapacity);
+        Assert.Null(disk.Scope);
+        Assert.Null(disk.Percent);
+        Assert.Equal(0, replay.Metrics.Single(m => m.Metric == IncidentMetric.Gpu).Percent);
+        Assert.Single(OptimizerWpf.Views.HealthTimelineWindow.BuildMetricVisuals(replay));
+    }
+
+    [Fact]
     public void DiskScopeIsRequiredAndLatestObservedDriveIsRetained()
     {
         var state = new IncidentObservationHistory.State();

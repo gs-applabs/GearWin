@@ -61,6 +61,22 @@ public sealed class IncidentDiagnosticReportTests : IDisposable
     }
 
     [Fact]
+    public void ConflictingRetainedSamplesExportUnknown()
+    {
+        var problem = Event(TimelineKind.Bsod);
+        var state = new IncidentObservationHistory.State();
+        state.Record(T.AddSeconds(-2), IncidentMetric.Cpu, 30);
+        state.Record(T.AddSeconds(-2), IncidentMetric.Cpu, 90);
+        var report = IncidentDiagnosticReport.Create(new(new[] { problem }, true, true),
+            new[] { problem }, state.Capture(), null, T);
+        var row = Assert.Single(report.Problems);
+        Assert.Equal("current-session", row.EvidenceSource);
+        var metric = Assert.Single(row.Metrics);
+        Assert.Null(metric.Percent);
+        Assert.Null(metric.DifferencePoints);
+    }
+
+    [Fact]
     public void CancelledExportCreatesNoReport()
     {
         var problem = Event(TimelineKind.Unexpected);

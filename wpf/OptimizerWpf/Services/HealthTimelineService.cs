@@ -38,8 +38,12 @@ namespace OptimizerWpf.Services
             {
                 if (e.IsProblem && e.Kind != TimelineKind.AppCrash)
                 {
-                    var s = installs.Where(i => i.Time < e.Time && e.Time - i.Time <= win).OrderByDescending(i => i.Time).FirstOrDefault();
-                    result.Add(s == null ? e : e with { Suspect = s });
+                    // Multiple distinct installations at the latest timestamp
+                    // are ambiguous; never select one as a suspect by list order.
+                    var latest = installs.Where(i => i.Time < e.Time && e.Time - i.Time <= win)
+                        .GroupBy(i => i.Time).OrderByDescending(g => g.Key).FirstOrDefault();
+                    var candidates = latest?.Distinct().Take(2).ToArray();
+                    result.Add(candidates is { Length: 1 } ? e with { Suspect = candidates[0] } : e);
                 }
                 else result.Add(e);
             }

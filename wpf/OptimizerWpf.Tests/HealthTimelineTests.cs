@@ -74,6 +74,18 @@ public class HealthTimelineTests
     }
 
     [Fact]
+    public void TiedDistinctInstallationsNeverProduceArbitraryAssociation()
+    {
+        var older = new TimelineEntry(T0.AddHours(-2), TimelineKind.Install, "Older");
+        var a = new TimelineEntry(T0.AddHours(-1), TimelineKind.Install, "A");
+        var b = new TimelineEntry(T0.AddHours(-1), TimelineKind.Driver, "B");
+        var crash = new TimelineEntry(T0, TimelineKind.Bsod, "");
+        Assert.Null(HealthTimelineService.Correlate(new[] { crash, a, b, older })[0].Suspect);
+        Assert.Null(HealthTimelineService.Correlate(new[] { crash, b, a, older })[0].Suspect);
+        Assert.Equal(a, HealthTimelineService.Correlate(new[] { crash, a, a, older })[0].Suspect);
+    }
+
+    [Fact]
     public void DayChartNormalizesObservedCountsAndRetainsDayIdentity()
     {
         var rows = OptimizerWpf.Views.HealthTimelineWindow.DayRows(new[] {

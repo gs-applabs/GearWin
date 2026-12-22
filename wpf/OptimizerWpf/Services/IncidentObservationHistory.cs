@@ -39,8 +39,20 @@ internal static class IncidentObservationHistory
         internal IncidentEvidence Before(DateTimeOffset eventAt)
         {
             bool InWindow(DateTimeOffset at) => at <= eventAt && eventAt - at <= ReplayWindow;
+            // A timestamp does not order simultaneous observations. Do not
+            // pick a conflicting value or drive by enumeration order. Keep
+            // the observed timestamp but represent ambiguity as unknown.
             var metrics = Metrics.Where(m => InWindow(m.At)).GroupBy(m => m.Metric)
-                .Select(g => g.OrderByDescending(m => m.At).First()).OrderBy(m => m.Metric).ToArray();
+                .Select(g =>
+                {
+                    var latest = g.Max(m => m.At);
+                    var candidates = g.Where(m => m.At == latest).ToArray();
+                    var scopes = candidates.Select(m => m.Scope).Distinct(StringComparer.OrdinalIgnoreCase).ToArray();
+                    var values = candidates.Select(m => m.Percent).Distinct().ToArray();
+                    return new MetricObservation(latest, g.Key,
+                        scopes.Length == 1 && values.Length == 1 ? values[0] : null,
+                        scopes.Length == 1 ? scopes[0] : null);
+                }).OrderBy(m => m.Metric).ToArray();
             var processes = ProcessBatches.Where(p => InWindow(p.At)).OrderByDescending(p => p.At).FirstOrDefault();
             // Earlier retained observations are descriptive, not a normative
             // baseline. Never mix disk scopes, future data or unknown values.
