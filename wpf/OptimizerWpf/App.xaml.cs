@@ -87,6 +87,7 @@ public partial class App : Application
     private static System.Threading.Mutex? _singleInstanceMutex;
     private static System.Threading.Mutex? _introMutex;
     private static DateTime _lastErrorDialog = DateTime.MinValue;
+    private readonly Services.RepeatedErrorFilter _errorRepeats = new();
 
     protected override void OnStartup(StartupEventArgs e)
     {
@@ -243,9 +244,11 @@ public partial class App : Application
         {
             // Ένα exception μέσα σε timer tick (π.χ. το 1s refresh της Αρχικής) επαναλαμβάνεται σε κάθε tick —
             // χωρίς όριο ο χρήστης έβλεπε ατέλειωτη αλληλουχία modal διαλόγων. Ένας διάλογος ανά 30s.
+            // Every distinct error reaches the log; only the dialog is rate limited.
+            if (_errorRepeats.ShouldLog(args.Exception, DateTime.UtcNow))
+                Services.CrashLogService.Write("Dispatcher unhandled", args.Exception);
             if ((DateTime.Now - _lastErrorDialog).TotalSeconds < 30) { args.Handled = true; return; }
             _lastErrorDialog = DateTime.Now;
-            Services.CrashLogService.Write("Dispatcher unhandled", args.Exception);
             ThemedMessageBox.Show($"{Services.LanguageService.T("App_UnhandledErrorPrefix")}{args.Exception.Message}{Services.LanguageService.T("App_UnhandledErrorSuffix")}",
                 Services.LanguageService.T("App_ErrorTitle"), MessageBoxButton.OK, MessageBoxImage.Error);
             args.Handled = true;

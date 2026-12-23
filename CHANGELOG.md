@@ -7,6 +7,8 @@ available inside the app itself, via Help/Instructions → the "Version History"
 Format loosely follows [Keep a Changelog](https://keepachangelog.com/).
 
 ## Unreleased — 7.5.0-dev.1
+- Hosts file: a failed read is no longer treated as an empty file; telemetry unblocking no longer reports success without reading it, and the editor does not save over content it could not show.
+- Error log: a second, different error within 30 seconds is now recorded; only the dialog and exact repeats are limited.
 - Keep .NET 11 across the application, migration, existing CI and shared WPF candidate per owner instruction; retain reviewed 7.1.0.3 functionality. Native verification pending.
 - Target version advanced from 7.3.0 to 7.5.0; development only, not a published or fully certified release.
 - Skin-specific shortcuts support persisted hide/restore and ordering; disk drilldown supports keyboard Enter. Native acceptance remains pending.

@@ -50,7 +50,7 @@ namespace OptimizerWpf.Views
                 try
                 {
                     RefreshRestoreButtons();
-                    if (TxtHostsContent.IsVisible) TxtHostsContent.Text = NetworkService.ReadHostsFile();
+                    if (TxtHostsContent.IsVisible) LoadHostsEditor(report: false);
                     if (BtnToggleTelemetry.IsVisible) RefreshTelemetryButton();
                     // Warnings start collapsed, so inspect their visible parent.
                     if (PublicWifiWarning.Parent is FrameworkElement { IsVisible: true }) await CheckPublicWifiAsync();
@@ -145,7 +145,7 @@ namespace OptimizerWpf.Views
             if (ThemedMessageBox.Show(msg, LanguageService.T("Net_ConfirmTitle"), MessageBoxButton.YesNo, MessageBoxImage.Warning) != MessageBoxResult.Yes) return;
             var ok = blocked ? NetworkService.UnblockTelemetry() : NetworkService.BlockTelemetry();
             if (!ok) { ThemedMessageBox.Show(LanguageService.T("Net_TelemetryFailed"), LanguageService.T("Net_ConfirmTitle"), MessageBoxButton.OK, MessageBoxImage.Warning); return; }
-            TxtHostsContent.Text = NetworkService.ReadHostsFile();
+            LoadHostsEditor(report: false);
             RefreshTelemetryButton();
         }
 
@@ -454,10 +454,25 @@ namespace OptimizerWpf.Views
             catch (Exception ex) { activity.EndParts(UserError.StatusParts(ex)); if (IsLoaded) TxtDnsStatus.Text = UserError.Text(ex); }
         }
 
-        private void BtnHostsLoad_Click(object sender, RoutedEventArgs e) => TxtHostsContent.Text = NetworkService.ReadHostsFile();
+        private void BtnHostsLoad_Click(object sender, RoutedEventArgs e) => LoadHostsEditor(report: true);
+
+        // After a failed read the editor does not show the file, so saving it could erase entries.
+        private bool _hostsUnread;
+
+        private void LoadHostsEditor(bool report)
+        {
+            var content = NetworkService.TryReadHosts(NetworkService.HostsFilePath);
+            _hostsUnread = content == null;
+            if (content != null) TxtHostsContent.Text = content;
+            else if (report) ShowHostsFailure();
+        }
+
+        private static void ShowHostsFailure() => ThemedMessageBox.Show(LanguageService.T("Net_Failed"),
+            LanguageService.T("Net_HostsFileTitle"), MessageBoxButton.OK, MessageBoxImage.Error);
 
         private void BtnHostsSave_Click(object sender, RoutedEventArgs e)
         {
+            if (_hostsUnread) { ShowHostsFailure(); return; }
             if (ThemedMessageBox.Show(LanguageService.T("Net_HostsSaveConfirm"),
                     LanguageService.T("Net_ConfirmTitle"), MessageBoxButton.YesNo, MessageBoxImage.Warning) != MessageBoxResult.Yes) return;
             var ok = NetworkService.SaveHostsFile(TxtHostsContent.Text);
@@ -470,6 +485,7 @@ namespace OptimizerWpf.Views
             if (ThemedMessageBox.Show(LanguageService.T("Net_HostsResetConfirm"),
                     LanguageService.T("Net_ConfirmTitle"), MessageBoxButton.YesNo, MessageBoxImage.Information) != MessageBoxResult.Yes) return;
             TxtHostsContent.Text = NetworkService.DefaultHostsContent;
+            _hostsUnread = false; // the user chose the default content explicitly
         }
 
         private void BtnHostsNotepad_Click(object sender, RoutedEventArgs e)

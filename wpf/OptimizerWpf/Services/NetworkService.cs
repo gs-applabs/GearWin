@@ -346,9 +346,15 @@ namespace OptimizerWpf.Services
 
         public static readonly string HostsFilePath = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.System), "drivers", "etc", "hosts");
 
-        public static string ReadHostsFile()
+        public static string ReadHostsFile() => TryReadHosts(HostsFilePath) ?? "";
+
+        // null = the file exists but could not be read. Callers that write the file back
+        // must not treat that as an empty hosts file. A missing file is really empty.
+        internal static string? TryReadHosts(string path)
         {
-            try { return File.ReadAllText(HostsFilePath); } catch { return ""; }
+            try { return File.ReadAllText(path); }
+            catch (Exception ex) when (ex is FileNotFoundException or DirectoryNotFoundException) { return ""; }
+            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or System.Security.SecurityException) { return null; }
         }
 
         // Backup με timestamp πριν την εγγραφή, ίδιο με το ps1 original. ASCII encoding (ίδιο με ps1).
@@ -409,26 +415,32 @@ namespace OptimizerWpf.Services
         // τρέχουσα κατάσταση - toggle, όχι μόνο "εφάρμοσε").
         public static bool IsTelemetryBlocked() => ReadHostsFile().Contains(TelemetryBlockStart);
 
-        public static bool BlockTelemetry()
+        public static bool BlockTelemetry() => BlockTelemetry(HostsFilePath, SaveHostsFile);
+
+        internal static bool BlockTelemetry(string path, Func<string, bool> save)
         {
-            var current = ReadHostsFile();
+            var current = TryReadHosts(path);
+            if (current == null) return false;
             if (current.Contains(TelemetryBlockStart)) return true; // ήδη εφαρμοσμένο
             var block = "\r\n" + TelemetryBlockStart + "\r\n" +
                         string.Join("\r\n", Array.ConvertAll(TelemetryDomains, d => $"0.0.0.0 {d}")) +
                         "\r\n" + TelemetryBlockEnd + "\r\n";
-            return SaveHostsFile(current.TrimEnd() + "\r\n" + block);
+            return save(current.TrimEnd() + "\r\n" + block);
         }
 
-        public static bool UnblockTelemetry()
+        public static bool UnblockTelemetry() => UnblockTelemetry(HostsFilePath, SaveHostsFile);
+
+        internal static bool UnblockTelemetry(string path, Func<string, bool> save)
         {
-            var current = ReadHostsFile();
+            var current = TryReadHosts(path);
+            if (current == null) return false; // unknown is not "already unblocked"
             var startIdx = current.IndexOf(TelemetryBlockStart, StringComparison.Ordinal);
             if (startIdx < 0) return true; // δεν υπήρχε καν
             var endIdx = current.IndexOf(TelemetryBlockEnd, StringComparison.Ordinal);
             if (endIdx < 0) return false;
             endIdx += TelemetryBlockEnd.Length;
             var updated = current.Remove(startIdx, endIdx - startIdx);
-            return SaveHostsFile(updated);
+            return save(updated);
         }
 
         // ===== Windows Defender =====
