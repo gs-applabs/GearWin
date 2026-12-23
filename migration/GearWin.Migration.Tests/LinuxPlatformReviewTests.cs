@@ -12,7 +12,7 @@ public sealed class LinuxPlatformReviewTests
     {
         var query = PackageVerifier.LinuxUpdateQuery(new(manager, command));
         Assert.NotNull(query);
-        Assert.True(Path.IsPathFullyQualified(query.Value.Executable));
+        Assert.StartsWith("/", query.Value.Executable, StringComparison.Ordinal); // Unix path on every host OS
         Assert.Contains(a, query.Value.Arguments);
         Assert.Contains(b, query.Value.Arguments);
         Assert.DoesNotContain("install", query.Value.Arguments);

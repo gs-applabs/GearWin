@@ -72,7 +72,7 @@ namespace OptimizerWpf.Tests
                     if (tb.TextWrapping != TextWrapping.NoWrap)
                     {
                         // πολυγραμμικό κείμενο: αν το ύψος που πήρε είναι μικρότερο από όσο χρειάζεται στο πλάτος που έχει, κόβεται κάθετα
-                        var wrapped = new FormattedText(tb.Text, CultureInfo.CurrentUICulture, tb.FlowDirection, new Typeface(tb.FontFamily, tb.FontStyle, tb.FontWeight, tb.FontStretch), tb.FontSize, Brushes.Black, 1.0) { MaxTextWidth = Math.Max(1, tb.ActualWidth) };
+                        var wrapped = new FormattedText(tb.Text, CultureInfo.CurrentUICulture, tb.FlowDirection, new Typeface(tb.FontFamily, tb.FontStyle, tb.FontWeight, tb.FontStretch), tb.FontSize, Brushes.Black, 1.0) { MaxTextWidth = Math.Max(1, tb.ActualWidth + 1) };   // layout rounding: WPF lays 143.047 px of text into 143 px on one line
                         if (wrapped.Height > tb.ActualHeight + 2 && tb.MaxHeight == double.PositiveInfinity)
                             problems.Add($"{context}: {Describe(button, tb.Text)} wraps to {wrapped.Height:0} px but only {tb.ActualHeight:0} px are available");
                         continue;

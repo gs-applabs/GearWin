@@ -48,7 +48,7 @@ public sealed class LinuxSystemInventoryTests
     {
         var query = LinuxSystemInventory.ServiceQuery(manager);
         Assert.NotNull(query);
-        Assert.True(Path.IsPathFullyQualified(query.Value.Executable));
+        Assert.StartsWith("/", query.Value.Executable, StringComparison.Ordinal); // Unix path on every host OS
         Assert.DoesNotContain("start",query.Value.Arguments);
         Assert.DoesNotContain("stop",query.Value.Arguments);
         Assert.DoesNotContain("enable",query.Value.Arguments);
