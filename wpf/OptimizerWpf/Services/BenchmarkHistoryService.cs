@@ -17,7 +17,11 @@ internal static class BenchmarkHistoryService
     private static readonly string StorePath = Path.Combine(OncePerVersionStore.AppDataDir(), "BenchmarkHistory-v2.json");
     internal sealed record Row(string VolumeKey, DateTimeOffset CapturedAtUtc, double WriteMiBps, double ReadMiBps, BenchmarkThermalObservation? Thermal = null);
     internal sealed record Document(int Schema, List<Row> Rows);
-    internal sealed record Receipt(BenchmarkResult? Previous, bool Saved);
+    internal sealed record Receipt(BenchmarkResult? Previous, bool Saved)
+    {
+        // Saved measurements of the measured volume, oldest first. Empty when nothing was saved.
+        public IReadOnlyList<Row> VolumeHistory { get; init; } = Array.Empty<Row>();
+    }
 
     // Hash canonical volume identity so raw volume GUIDs and drive paths are
     // not written to the history. The schema fixes the 256 MiB workload.
@@ -91,6 +95,6 @@ internal static class BenchmarkHistoryService
             CapturedAtUtc = last.CapturedAtUtc,
             Thermal = last.Thermal
         };
-        return new(previous, true);
+        return new(previous, true) { VolumeHistory = retained.Where(r => r.VolumeKey == key).ToArray() };
     }
 }

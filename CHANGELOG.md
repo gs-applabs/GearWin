@@ -7,6 +7,8 @@ available inside the app itself, via Help/Instructions → the "Version History"
 Format loosely follows [Keep a Changelog](https://keepachangelog.com/).
 
 ## Unreleased — 7.5.0-dev.1
+- Driver search: Microsoft Update Catalog dates are read as US dates, so results are no longer lost or misdated on other Windows regions such as Greek or German.
+- Disk benchmark report: includes the saved measurement history of the same volume (up to 32), without volume identifiers.
 - winget and DISM are started by their exact path, never searched for by name; an ordinary file left in place of the winget alias is not run.
 - Password manager lock: it is reported as set or removed only after the setting is saved.
 - Hosts file: a failed read is no longer treated as an empty file; telemetry unblocking no longer reports success without reading it, and the editor does not save over content it could not show.

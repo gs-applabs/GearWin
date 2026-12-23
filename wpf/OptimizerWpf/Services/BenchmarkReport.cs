@@ -1,4 +1,6 @@
 using System;
+using System.Collections.Generic;
+using System.Linq;
 using System.Threading;
 
 namespace OptimizerWpf.Services;
@@ -11,19 +13,26 @@ internal sealed record BenchmarkReport(
 {
     internal sealed record Measurement(DateTimeOffset CapturedAtUtc, double WriteMiBps, double ReadMiBps, BenchmarkThermalObservation? Thermal);
 
-    internal static BenchmarkReport? Create(BenchmarkResult current, BenchmarkResult? previous, bool historySaved)
+    internal IReadOnlyList<Measurement> History { get; init; } = Array.Empty<Measurement>();
+
+    internal static BenchmarkReport? Create(BenchmarkResult current, BenchmarkResult? previous, bool historySaved,
+        IReadOnlyList<BenchmarkHistoryService.Row>? history = null)
     {
         if (!BenchmarkComparison.IsComparable(current)) return null;
         var delta = BenchmarkComparison.Compare(previous, current);
         static Measurement Map(BenchmarkResult result) =>
             new(result.CapturedAtUtc.ToUniversalTime(), result.WriteMbps, result.ReadMbps, result.Thermal);
-        return new(Map(current), delta != null && previous != null ? Map(previous) : null, delta, historySaved);
+        return new(Map(current), delta != null && previous != null ? Map(previous) : null, delta, historySaved)
+        {
+            History = history == null ? Array.Empty<Measurement>() : history.Select(row =>
+                new Measurement(row.CapturedAtUtc, row.WriteMiBps, row.ReadMiBps, row.Thermal)).ToArray()
+        };
     }
 
     internal void Save(string destination, CancellationToken ct) =>
         LocalJsonReport.Save(destination, new
         {
-            schema = 1,
+            schema = 2,
             exportedAtUtc = DateTimeOffset.UtcNow,
             workload = new
             {
@@ -45,6 +54,7 @@ internal sealed record BenchmarkReport(
             current = Current,
             previous = Previous,
             comparison = Comparison,
-            historySaved = HistorySaved
+            historySaved = HistorySaved,
+            history = History
         }, ct);
 }

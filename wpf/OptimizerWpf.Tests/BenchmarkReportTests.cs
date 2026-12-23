@@ -36,6 +36,29 @@ public sealed class BenchmarkReportTests : IDisposable
     }
 
     [Fact]
+    public void ReportCarriesTheSavedHistoryOfTheMeasuredVolumeOnly()
+    {
+        const string volume = @"\\?\Volume{11111111-1111-1111-1111-111111111111}";
+        const string other = @"\\?\Volume{22222222-2222-2222-2222-222222222222}";
+        var store = Path.Combine(_root, "history.json");
+        BenchmarkHistoryService.RecordUnderLease(store, Result(100, 200, 1, volume));
+        BenchmarkHistoryService.RecordUnderLease(store, Result(999, 999, 2, other));
+        var receipt = BenchmarkHistoryService.RecordUnderLease(store, Result(125, 100, 3, volume));
+
+        BenchmarkReport.Create(Result(125, 100, 3, volume), receipt.Previous, receipt.Saved, receipt.VolumeHistory)!
+            .Save(ReportPath, default);
+
+        var text = File.ReadAllText(ReportPath);
+        using var doc = JsonDocument.Parse(text);
+        var history = doc.RootElement.GetProperty("history");
+        Assert.Equal(2, history.GetArrayLength());
+        Assert.Equal(100d, history[0].GetProperty("WriteMiBps").GetDouble());
+        Assert.Equal(125d, history[1].GetProperty("WriteMiBps").GetDouble());
+        Assert.DoesNotContain("11111111", text);
+        Assert.DoesNotContain(receipt.VolumeHistory[0].VolumeKey, text);
+    }
+
+    [Fact]
     public void MissingOrDifferentPriorNeverProducesComparison()
     {
         var current = Result(100, 100, 2);

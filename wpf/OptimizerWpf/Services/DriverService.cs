@@ -336,21 +336,26 @@ namespace OptimizerWpf.Services
             var url = $"https://www.catalog.update.microsoft.com/Search.aspx?q={Uri.EscapeDataString(device.HardwareId)}";
             using var request = new HttpRequestMessage(HttpMethod.Get, url);
             request.Headers.UserAgent.ParseAdd("Mozilla/5.0 (Windows NT 10.0; Win64; x64)");
-            var html = await ReadCatalogHtmlAsync(request, ct);
+            return ParseCatalogRows(device, await ReadCatalogHtmlAsync(request, ct));
+        }
 
+        internal static List<CatalogCandidate> ParseCatalogRows(PnpDeviceInfo device, string html)
+        {
             // Ίδιο regex με το reference script - parsing του πίνακα αποτελεσμάτων του Catalog.
             const string pattern = "(?s)<tr id=\"(?<UpdateId>[a-f0-9\\-]+)_row\".*?class=\"tableRow\">.*?<a.*?>(?<Title>.*?)</a>.*?<td>(?<Class>.*?)</td>.*?<td>(?<Version>.*?)</td>.*?<td>(?<Date>.*?)</td>";
             var list = new List<CatalogCandidate>();
             foreach (Match m in Regex.Matches(html, pattern, RegexOptions.None, TimeSpan.FromSeconds(2)))
             {
-                var title = m.Groups["Title"].Value.Trim();
+                var title = System.Net.WebUtility.HtmlDecode(m.Groups["Title"].Value).Trim();
                 if (title.Contains("Beta", StringComparison.OrdinalIgnoreCase) || title.Contains("Preview", StringComparison.OrdinalIgnoreCase)) continue;
                 if (!Version.TryParse(m.Groups["Version"].Value.Trim(), out var version)) continue;
-                if (!DateTime.TryParse(m.Groups["Date"].Value.Trim(), out var date)) continue;
+                // The Catalog writes US dates (M/d/yyyy), whatever the Windows region is.
+                if (!DateTime.TryParse(m.Groups["Date"].Value.Trim(), System.Globalization.CultureInfo.InvariantCulture,
+                        System.Globalization.DateTimeStyles.None, out var date)) continue;
 
                 // HTML text alone does not establish WHQL certification.
                 var candidate = new CatalogCandidate(device.DeviceName, device.HardwareId, m.Groups["UpdateId"].Value, title, version, date, IsWhql: false)
-                { ResultClass = m.Groups["Class"].Value.Trim(), DeviceInstanceId = device.DeviceInstanceId };
+                { ResultClass = System.Net.WebUtility.HtmlDecode(m.Groups["Class"].Value).Trim(), DeviceInstanceId = device.DeviceInstanceId };
                 if (ValidCatalogRow(candidate)) list.Add(candidate);
                 if (list.Count > 256) throw new InvalidDataException("Catalog result limit exceeded.");
             }

@@ -836,7 +836,7 @@ namespace OptimizerWpf.Views
                 if (!IsLoaded || !Equals(CmbBenchmarkDrive.SelectedItem, drive))
                 { busy.EndKey("Err_Cancelled"); return; }
                 var delta = BenchmarkComparison.Compare(previous, result);
-                _benchmarkReport = BenchmarkReport.Create(result, previous, history.Saved);
+                _benchmarkReport = BenchmarkReport.Create(result, previous, history.Saved, history.VolumeHistory);
                 TxtBenchWrite.Text = $"{result.WriteMbps} MiB/s";
                 TxtBenchRead.Text = $"{result.ReadMbps} MiB/s";
                 BarBenchmark.Value = 100;
