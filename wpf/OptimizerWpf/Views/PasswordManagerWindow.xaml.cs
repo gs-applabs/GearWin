@@ -59,7 +59,8 @@ namespace OptimizerWpf.Views
             if (PasswordVaultLock.IsSet && !AskUnlock()) return;
             var dlg = new PasswordPromptDialog(LanguageService.T("PwdMgr_LockBtn"), LanguageService.T("PwdMgr_NewPassword"),
                 pw => pw.Length < PasswordVaultLock.MinLength ? LanguageService.T("PwdMgr_PasswordTooShort") : null, LanguageService.T("PwdMgr_RepeatPassword")) { Owner = this };
-            if (dlg.ShowDialog() != true || !PasswordVaultLock.TrySet(dlg.Value)) return;
+            if (dlg.ShowDialog() != true) return;
+            if (!PasswordVaultLock.TrySet(dlg.Value)) { ReportLockNotSaved(); return; }
             BtnRemoveLock.Visibility = Visibility.Visible;
             TxtStatus.Text = LanguageService.T("PwdMgr_LockSet");
             StatusService.ReportKey("PwdMgr_LockSet");
@@ -68,10 +69,16 @@ namespace OptimizerWpf.Views
         private void BtnRemoveLock_Click(object sender, RoutedEventArgs e)
         {
             if (!PasswordVaultLock.IsSet || !AskUnlock()) return;
-            PasswordVaultLock.Clear();
+            if (!PasswordVaultLock.TryClear()) { ReportLockNotSaved(); return; }
             BtnRemoveLock.Visibility = Visibility.Collapsed;
             TxtStatus.Text = LanguageService.T("PwdMgr_LockRemoved");
             StatusService.ReportKey("PwdMgr_LockRemoved");
+        }
+
+        private void ReportLockNotSaved()
+        {
+            TxtStatus.Text = LanguageService.T("Err_Other");
+            StatusService.ReportKey("Err_Other");
         }
 
         // 6.9.0: εξαγωγή όλων των κωδικών σε αρχείο .txt (απλό κείμενο, με προειδοποίηση· αν υπάρχει κλείδωμα ζητείται ξανά ο κωδικός)

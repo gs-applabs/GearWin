@@ -1312,6 +1312,13 @@ namespace OptimizerWpf.Services
                 if (!ElevatedToolGate.Current.Allows(pinned.Value.Tool, userAction)) return ("", NotApprovedExit, true);
                 (fileName, arguments) = (pinned.Value.FileName, pinned.Value.Arguments);
             }
+            // The alias path also works right after logon, before PATH includes its folder.
+            if (string.Equals(fileName, "winget.exe", StringComparison.OrdinalIgnoreCase))
+            {
+                var alias = SystemExecutables.Winget();
+                if (alias == null) return ("", -1, false);
+                fileName = alias;
+            }
             var psi = new ProcessStartInfo
             {
                 FileName = fileName,
@@ -1326,30 +1333,7 @@ namespace OptimizerWpf.Services
 
             Process? process;
             try { process = Process.Start(psi); }
-            catch (Win32Exception)
-            {
-                // ΔΙΟΡΘΩΣΗ (χρήστης ανέφερε: "όταν ξεκινούν τα windows δεν γίνεται έλεγχος ενημερώσεων,
-                // ούτε balloon tip") - το winget.exe είναι ένα App Execution Alias (reparse-point stub
-                // στο %LOCALAPPDATA%\Microsoft\WindowsApps) - η καταχώρηση αυτού του φακέλου στο PATH
-                // της διεργασίας μπορεί να μην έχει προλάβει να διαδοθεί ΤΟΣΟ νωρίς μετά την είσοδο,
-                // ειδικά όταν η εφαρμογή ξεκινά μέσω Task Scheduler LogonTrigger (--tray αυτόματη
-                // εκκίνηση) αντί μέσω explorer.exe - το bare "winget.exe" απέτυχε σιωπηλά (Win32Exception,
-                // "δεν βρέθηκε"), το UpdateNotificationService.StartupCheckAsync() το διάβαζε ως "0
-                // ενημερώσεις" (αφού wingetStarted=false -> ScanAsync επιστρέφει άδεια λίστα, βλ. εκεί) -
-                // καμία ειδοποίηση, καμία ένδειξη σφάλματος πουθενά. Fallback ΜΟΝΟ για το winget.exe,
-                // στην απόλυτη διαδρομή του alias stub (σταθερή θέση, ανεξάρτητη από το PATH).
-                process = null;
-                if (string.Equals(fileName, "winget.exe", StringComparison.OrdinalIgnoreCase))
-                {
-                    var fallback = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "Microsoft", "WindowsApps", "winget.exe");
-                    if (File.Exists(fallback))
-                    {
-                        psi.FileName = fallback;
-                        try { process = Process.Start(psi); } catch (Win32Exception) { /* παραμένει null */ }
-                    }
-                }
-                if (process == null) return ("", -1, false);
-            }
+            catch (Win32Exception) { return ("", -1, false); }
 
             if (process == null) return ("", -1, false);
             using (process)

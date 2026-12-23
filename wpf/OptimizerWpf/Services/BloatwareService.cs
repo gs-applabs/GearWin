@@ -146,7 +146,7 @@ namespace OptimizerWpf.Services
             try
             {
                 await File.WriteAllTextAsync(xmlPath, xmlContent, System.Text.Encoding.UTF8);
-                return await RunProcessForSuccessAsync("dism.exe", $"/Online /Import-DefaultAppAssociations:\"{xmlPath}\"");
+                return await RunProcessForSuccessAsync(SystemExecutables.System32("dism.exe"), $"/Online /Import-DefaultAppAssociations:\"{xmlPath}\"");
             }
             catch { return false; }
             finally { try { Directory.Delete(Path.GetDirectoryName(xmlPath)!, true); } catch { } }
@@ -293,10 +293,10 @@ try {{
             return null;
         }
 
-        public static Task<bool> WingetInstallAsync(string wingetId) => !ValidRecommendationId(wingetId) ? Task.FromResult(false) : RunProcessForSuccessAsync("winget.exe",
+        public static Task<bool> WingetInstallAsync(string wingetId) => !ValidRecommendationId(wingetId) ? Task.FromResult(false) : RunWingetForSuccessAsync(
             $"install --id {wingetId} --exact --silent --accept-source-agreements --accept-package-agreements");
 
-        public static Task<bool> WingetUninstallAsync(string wingetId) => !ValidRecommendationId(wingetId) || BloatwareProtection.IsRuntimeId(wingetId) ? Task.FromResult(false) : RunProcessForSuccessAsync("winget.exe",
+        public static Task<bool> WingetUninstallAsync(string wingetId) => !ValidRecommendationId(wingetId) || BloatwareProtection.IsRuntimeId(wingetId) ? Task.FromResult(false) : RunWingetForSuccessAsync(
             $"uninstall --id {wingetId} --exact --silent");
 
         // ===== Διαχείριση UWP (Store apps only) =====
@@ -422,6 +422,9 @@ try {{
         internal static Task<(string Text, bool Exceeded)> ReadInventoryOutputAsync(
             TextReader reader, int maxChars, System.Threading.CancellationToken token) =>
             BoundedProcessOutput.ReadAsync(reader, maxChars, token);
+
+        private static Task<bool> RunWingetForSuccessAsync(string arguments) =>
+            SystemExecutables.Winget() is { } winget ? RunProcessForSuccessAsync(winget, arguments) : Task.FromResult(false);
 
         private static async Task<bool> RunProcessForSuccessAsync(string fileName, string arguments)
         {

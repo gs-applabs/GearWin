@@ -16,6 +16,19 @@ internal static class SystemExecutables
 
     internal static string Explorer => Windows("explorer.exe");
 
+    // winget is an App Execution Alias in the user's profile. It is named by that exact path,
+    // never searched for, and an ordinary file left at the path is not started.
+    internal static string? Winget() => AppExecutionAlias(
+        Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "winget.exe", File.GetAttributes);
+
+    internal static string? AppExecutionAlias(string localAppData, string name, Func<string, FileAttributes> attributes)
+    {
+        if (!Path.IsPathFullyQualified(localAppData)) return null;
+        var path = Path.Combine(localAppData, "Microsoft", "WindowsApps", name);
+        try { return (attributes(path) & FileAttributes.ReparsePoint) != 0 ? path : null; }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { return null; }
+    }
+
     // Optional vendor tool. Null when it is not installed in a protected program folder.
     internal static string? DellCommandUpdateUi()
     {

@@ -28,21 +28,28 @@ namespace OptimizerWpf.Services
         public static bool Verify(string password) =>
             IsSet && VerifyAgainst(password, AppSettingsService.Current.PwdVaultSalt ?? "", AppSettingsService.Current.PwdVaultHash ?? "");
 
-        public static bool TrySet(string password)
+        // The lock counts only once it is on disk; otherwise it would silently vanish at the next start.
+        public static bool TrySet(string password) => TrySet(password, AppSettingsService.TrySave);
+
+        internal static bool TrySet(string password, Func<bool> save)
         {
             if (string.IsNullOrEmpty(password) || password.Length < MinLength) return false;
             var salt = NewSalt();
-            AppSettingsService.Current.PwdVaultSalt = salt;
-            AppSettingsService.Current.PwdVaultHash = Hash(password, salt);
-            AppSettingsService.Save();
-            return true;
+            return Store(salt, Hash(password, salt), save);
         }
 
-        public static void Clear()
+        public static bool TryClear() => TryClear(AppSettingsService.TrySave);
+
+        internal static bool TryClear(Func<bool> save) => Store(null, null, save);
+
+        private static bool Store(string? salt, string? hash, Func<bool> save)
         {
-            AppSettingsService.Current.PwdVaultSalt = null;
-            AppSettingsService.Current.PwdVaultHash = null;
-            AppSettingsService.Save();
+            var settings = AppSettingsService.Current;
+            var previous = (settings.PwdVaultSalt, settings.PwdVaultHash);
+            (settings.PwdVaultSalt, settings.PwdVaultHash) = (salt, hash);
+            if (save()) return true;
+            (settings.PwdVaultSalt, settings.PwdVaultHash) = previous;
+            return false;
         }
 
         // Εξαγωγή σε απλό κείμενο (αίτημα χρήστη). Καθαρή συνάρτηση.
