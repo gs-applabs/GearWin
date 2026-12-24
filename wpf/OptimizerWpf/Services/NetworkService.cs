@@ -357,6 +357,25 @@ namespace OptimizerWpf.Services
             catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or System.Security.SecurityException) { return null; }
         }
 
+        // The new text is complete on disk before it takes the place of the old file; Replace keeps
+        // the destination's permissions. Where replacing is refused, the file is written in place.
+        internal static void WriteReplacing(string path, string content)
+        {
+            var encoding = new System.Text.UTF8Encoding(false);
+            var temporary = path + "." + Guid.NewGuid().ToString("N") + ".tmp";
+            try
+            {
+                File.WriteAllText(temporary, content, encoding);
+                if (File.Exists(path)) File.Replace(temporary, path, null);
+                else File.Move(temporary, path);
+            }
+            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+            {
+                File.WriteAllText(path, content, encoding);
+            }
+            finally { try { File.Delete(temporary); } catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { } }
+        }
+
         // Backup με timestamp πριν την εγγραφή, ίδιο με το ps1 original. ASCII encoding (ίδιο με ps1).
         public static bool SaveHostsFile(string content)
         {
@@ -367,7 +386,7 @@ namespace OptimizerWpf.Services
                 // γράφονταν ως "?" — μετά το save τα markers δεν ταίριαζαν ποτέ ξανά, οπότε το block δεν μπορούσε να
                 // αφαιρεθεί (toggle off) και μια νέα ενεργοποίηση το διπλασίαζε. Τα Windows διαβάζουν σωστά το hosts
                 // ως UTF-8 χωρίς BOM (το BOM θα έσπαγε την πρώτη γραμμή).
-                File.WriteAllText(HostsFilePath, content, new System.Text.UTF8Encoding(false));
+                WriteReplacing(HostsFilePath, content);
                 // Κρατάμε μόνο τα 5 πιο πρόσφατα backups — πριν συσσωρεύονταν επ' άπειρον στο drivers\etc.
                 try
                 {

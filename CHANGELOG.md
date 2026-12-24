@@ -7,6 +7,10 @@ available inside the app itself, via Help/Instructions → the "Version History"
 Format loosely follows [Keep a Changelog](https://keepachangelog.com/).
 
 ## Unreleased — 7.5.0-dev.1
+- Disk benchmark report: with three or more saved runs of the same volume it also states their median and range.
+- Clipboard history: a saved history that cannot be read is set aside instead of being overwritten; clearing the history removes it too.
+- Hosts file: the new text is written completely before it replaces the old file.
+- Diagnostics archive is named GearWin_Diagnostics_….
 - Driver search: Microsoft Update Catalog dates are read as US dates, so results are no longer lost or misdated on other Windows regions such as Greek or German.
 - Disk benchmark report: includes the saved measurement history of the same volume (up to 32), without volume identifiers.
 - winget and DISM are started by their exact path, never searched for by name; an ordinary file left in place of the winget alias is not run.

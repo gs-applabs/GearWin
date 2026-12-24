@@ -15,6 +15,30 @@ internal sealed record BenchmarkReport(
 
     internal IReadOnlyList<Measurement> History { get; init; } = Array.Empty<Measurement>();
 
+    // Spread of the retained runs on the same volume and method. It describes how much the
+    // observations differ; it is not a tolerance, a rating or a cause.
+    internal sealed record Spread(int Runs, double WriteMedianMiBps, double WriteRangePercent,
+        double ReadMedianMiBps, double ReadRangePercent);
+    internal const int MinimumRepeatRuns = 3;
+
+    internal Spread? Repeatability
+    {
+        get
+        {
+            if (History.Count < MinimumRepeatRuns) return null;
+            static (double Median, double Range) Of(IEnumerable<double> values)
+            {
+                var sorted = values.OrderBy(v => v).ToArray();
+                int middle = sorted.Length / 2;
+                double median = sorted.Length % 2 == 1 ? sorted[middle] : (sorted[middle - 1] + sorted[middle]) / 2;
+                return (median, (sorted[^1] - sorted[0]) / median * 100);
+            }
+            var write = Of(History.Select(m => m.WriteMiBps));
+            var read = Of(History.Select(m => m.ReadMiBps));
+            return new(History.Count, write.Median, write.Range, read.Median, read.Range);
+        }
+    }
+
     internal static BenchmarkReport? Create(BenchmarkResult current, BenchmarkResult? previous, bool historySaved,
         IReadOnlyList<BenchmarkHistoryService.Row>? history = null)
     {
@@ -55,6 +79,7 @@ internal sealed record BenchmarkReport(
             previous = Previous,
             comparison = Comparison,
             historySaved = HistorySaved,
-            history = History
+            history = History,
+            repeatability = Repeatability
         }, ct);
 }

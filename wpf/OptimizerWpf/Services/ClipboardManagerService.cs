@@ -216,26 +216,45 @@ namespace OptimizerWpf.Services
                 _lastSeen = null;
                 _dirty = true;
                 FlushPending();
+                // Clearing also removes anything set aside earlier.
+                try { File.Delete(StorePath + UnreadSuffix); }
+                catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { System.Diagnostics.Trace.TraceWarning("Clipboard set-aside store: " + ex.GetType().Name); }
             }
             HistoryChanged?.Invoke();
+        }
+
+        // Set when a store is present but could not be read, so it is not overwritten unseen.
+        private static bool _storeUnread;
+        internal const string UnreadSuffix = ".unreadable";
+
+        internal static bool SetAside(string storePath)
+        {
+            try
+            {
+                if (File.Exists(storePath)) File.Move(storePath, storePath + UnreadSuffix, overwrite: true);
+                return true;
+            }
+            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { return false; }
         }
 
         private static void LoadPersisted(bool migrateLegacy = false)
         {
             try
             {
-                if (!File.Exists(StorePath) || new FileInfo(StorePath).Length > MaxHistoryFileBytes) return;
+                if (!File.Exists(StorePath)) { _storeUnread = false; return; }
+                if (new FileInfo(StorePath).Length > MaxHistoryFileBytes) { _storeUnread = true; return; }
                 var items = DecodeStore(File.ReadAllBytes(StorePath), out bool legacy);
-                if (items == null) return;
+                if (items == null) { _storeUnread = true; return; }
                 lock (Lock)
                 {
+                    _storeUnread = false;
                     _history.Clear();
                     _history.AddRange(items);
                     // Migrate only after explicit feature activation, not on a disabled read-only viewer.
                     if (legacy && migrateLegacy) _dirty = true;
                 }
             }
-            catch { }
+            catch { _storeUnread = true; }
         }
 
         // Current stores are DPAPI protected for this user. A plain JSON list is the legacy
@@ -284,6 +303,11 @@ namespace OptimizerWpf.Services
                 try
                 {
                     Directory.CreateDirectory(Path.GetDirectoryName(StorePath)!);
+                    if (_storeUnread)
+                    {
+                        if (!SetAside(StorePath)) return;
+                        _storeUnread = false;
+                    }
                     if (_history.Count == 0)
                     {
                         if (File.Exists(StorePath)) File.Delete(StorePath);

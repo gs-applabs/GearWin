@@ -545,7 +545,7 @@ namespace OptimizerWpf.Services
                 File.WriteAllText(Path.Combine(tempDir, "recent_event_errors.txt"), eventLogText);
 
                 var zipPath = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.DesktopDirectory),
-                    $"OptimizerWpf_Diagnostics_{DateTime.Now:yyyyMMdd_HHmmss}.zip");
+                    $"GearWin_Diagnostics_{DateTime.Now:yyyyMMdd_HHmmss}.zip");
                 System.IO.Compression.ZipFile.CreateFromDirectory(tempDir, zipPath);
                 Process.Start(new ProcessStartInfo(SystemExecutables.Explorer, $"/select,\"{zipPath}\"") { UseShellExecute = true });
                 return zipPath;
