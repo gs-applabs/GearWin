@@ -203,10 +203,15 @@ namespace OptimizerWpf.Services
             value[..(char.IsHighSurrogate(value[62]) ? 62 : 63)];
 
         public static void ShowNotificationBalloon(string title, string text, Action? onClick = null)
+            => TryShowNotificationBalloon(title, text, onClick);
+
+        // Accepted submission does not guarantee Windows displayed it.
+        internal static bool TryShowNotificationBalloon(string title, string text, Action? onClick = null)
         {
-            if (_icon == null) return;
+            if (_icon == null) return false;
             _balloonClickAction = onClick ?? (() => OpenTab("Bloatware#0"));
             _icon.ShowBalloonTip(8000, title, text, ToolTipIcon.Info);
+            return true;
         }
 
         // ΝΕΟ - βοηθητική μέθοδος: επαναφέρει το κύριο παράθυρο και επιλέγει την καρτέλα tag -

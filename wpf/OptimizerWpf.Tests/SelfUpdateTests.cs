@@ -16,6 +16,34 @@ namespace OptimizerWpf.Tests
                 + "\"assets\":[{\"name\":\"" + asset + "\",\"size\":1234,\"digest\":\"" + digest + "\",\"browser_download_url\":\"" + downloadUrl + "\"}]}";
         }
 
+        [Theory]
+        [InlineData(false, true)]
+        [InlineData(true, true)]
+        [InlineData(false, false)]
+        [InlineData(true, false)]
+        public void ReleaseNotificationUsesExactlyOneSelectedChannel(bool useWindows, bool accepted)
+        {
+            int custom = 0, windows = 0;
+            bool result = ReleaseCheckService.TryPresentNotification(useWindows,
+                () => { custom++; return accepted; },
+                () => { windows++; return accepted; });
+            Assert.Equal(accepted, result);
+            Assert.Equal(useWindows ? 0 : 1, custom);
+            Assert.Equal(useWindows ? 1 : 0, windows);
+        }
+
+        [Fact]
+        public void ReleaseNotificationDefaultsToCustomWindowAndPersistsWindowsChoice()
+        {
+            var settings = System.Text.Json.JsonSerializer.Deserialize<AppSettings>("{}")!;
+            Assert.False(settings.SelfUpdateUseWindowsNotification);
+            settings.SelfUpdateUseWindowsNotification = true;
+            Assert.True(System.Text.Json.JsonSerializer.Deserialize<AppSettings>(
+                System.Text.Json.JsonSerializer.Serialize(settings))!.SelfUpdateUseWindowsNotification);
+            Assert.All(LanguageService.AllTranslations.Values,
+                dictionary => Assert.False(string.IsNullOrWhiteSpace(dictionary["Appr_UpdateNotifications"])));
+        }
+
         [Fact]
         public void ParsesAValidRelease()
         {

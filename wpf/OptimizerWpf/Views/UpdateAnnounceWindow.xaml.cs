@@ -31,12 +31,25 @@ namespace OptimizerWpf.Views
             };
         }
 
-        public static void ShowFor(ReleaseCheckOutcome outcome, OncePerVersionStore store)
+        public static void ShowFor(ReleaseCheckOutcome outcome, OncePerVersionStore store) => TryShowFor(outcome, store);
+
+        internal static bool TryShowFor(ReleaseCheckOutcome outcome, OncePerVersionStore store)
         {
-            if (_open != null) return;
-            _open = new UpdateAnnounceWindow(outcome, store);
-            _open.Closed += (_, _) => _open = null;
-            _open.Show();
+            if (_open != null) return false;
+            var window = new UpdateAnnounceWindow(outcome, store);
+            _open = window;
+            window.Closed += (_, _) => { if (ReferenceEquals(_open, window)) _open = null; };
+            try
+            {
+                window.Show();
+                return true;
+            }
+            catch
+            {
+                if (ReferenceEquals(_open, window)) _open = null;
+                try { window.Close(); } catch (InvalidOperationException) { }
+                throw;
+            }
         }
 
         private void BtnInstall_Click(object sender, RoutedEventArgs e)

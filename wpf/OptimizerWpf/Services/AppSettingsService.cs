@@ -73,6 +73,8 @@ namespace OptimizerWpf.Services
         public bool NightlyUpdatesEnabled { get; set; }
         // Έλεγχος για νέα έκδοση του ίδιου του GearWin στο GitHub (βλ. SelfUpdateService) και η τελευταία έκδοση για την οποία ειδοποιήθηκε ο χρήστης.
         public bool SelfUpdateCheckEnabled { get; set; } = true;
+        // One release notification channel: custom GearWin window by default, Windows balloon when selected.
+        public bool SelfUpdateUseWindowsNotification { get; set; }
         // 6.9.0: φάκελοι με git repos που ελέγχονται για ενημερώσεις στον ενημερωτή εφαρμογών (βλ. GitRepoUpdateService).
         public System.Collections.Generic.List<string> GitRepoRoots { get; set; } = new();
         // 6.9.1: ενημερώσεις που ο χρήστης επέλεξε να αγνοεί στον ενημερωτή ("πηγή|id")

@@ -39,6 +39,7 @@ namespace OptimizerWpf.Views
 
             LoadPerformanceUi();
             ChkSelfUpdateCheck.IsChecked = AppSettingsService.Current.SelfUpdateCheckEnabled;
+            ComboSelfUpdateNotification.SelectedIndex = AppSettingsService.Current.SelfUpdateUseWindowsNotification ? 1 : 0;
             TxtSelfUpdateStatus.Text = string.Format(LanguageService.T("SelfUpdate_Current"), SelfUpdateService.Current);
 
             ChkLowDiskNotifications.IsChecked = AppSettingsService.Current.LowDiskNotificationsEnabled;
@@ -194,6 +195,13 @@ namespace OptimizerWpf.Views
             AppSettingsService.Current.SelfUpdateCheckEnabled = ChkSelfUpdateCheck.IsChecked == true;
             AppSettingsService.Save();
             CoreFeatureLifecycle.Apply();
+        }
+
+        private void ComboSelfUpdateNotification_SelectionChanged(object sender, SelectionChangedEventArgs e)
+        {
+            if (_loading || ComboSelfUpdateNotification.SelectedItem is not ComboBoxItem { Tag: string channel }) return;
+            AppSettingsService.Current.SelfUpdateUseWindowsNotification = channel == "windows";
+            AppSettingsService.Save();
         }
 
         private async void BtnSelfUpdateCheck_Click(object sender, RoutedEventArgs e)

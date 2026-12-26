@@ -119,6 +119,14 @@
                     <TextBlock Text="{tr:Tr Appr_SelfUpdateDesc}" Style="{StaticResource SubTextStyle}" TextWrapping="Wrap" Margin="0,0,0,8"/>
                     <CheckBox x:Name="ChkSelfUpdateCheck" Content="{tr:Tr Appr_SelfUpdateCheckBox}" Foreground="{DynamicResource TextBrush}" FontWeight="Bold"
                               Click="ChkSelfUpdateCheck_Click" Margin="0,0,0,8"/>
+                    <TextBlock Text="{tr:Tr Appr_UpdateNotifications}" Style="{StaticResource SubTextStyle}" Margin="0,0,0,4"/>
+                    <ComboBox x:Name="ComboSelfUpdateNotification" MinWidth="220" HorizontalAlignment="Left" Margin="0,0,0,8"
+                              AutomationProperties.Name="{tr:Tr Appr_UpdateNotifications}"
+                              IsEnabled="{Binding IsChecked, ElementName=ChkSelfUpdateCheck}"
+                              SelectionChanged="ComboSelfUpdateNotification_SelectionChanged">
+                        <ComboBoxItem Content="GearWin" Tag="custom"/>
+                        <ComboBoxItem Content="Windows" Tag="windows"/>
+                    </ComboBox>
                     <WrapPanel Margin="0,0,0,6">
                         <Button views:HeaderGlyphIcon.ActionKind="Refresh" x:Name="BtnSelfUpdateCheck" Content="{tr:Tr Appr_SelfUpdateCheckNow}" Style="{StaticResource FlatButtonStyle}" Padding="16,6" MinWidth="160" Margin="0,0,10,6" Click="BtnSelfUpdateCheck_Click"/>
                         <Button views:HeaderGlyphIcon.ActionKind="Download" x:Name="BtnSelfUpdateInstall" Content="{tr:Tr Appr_SelfUpdateInstall}" Style="{StaticResource AccentButtonStyle}" Padding="16,6" MinWidth="200" Margin="0,0,10,6" Visibility="Collapsed" Click="BtnSelfUpdateInstall_Click"/>

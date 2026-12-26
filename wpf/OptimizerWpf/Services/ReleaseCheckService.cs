@@ -9,7 +9,7 @@ namespace OptimizerWpf.Services
 {
     public sealed record ReleaseCheckOutcome(ReleaseFetchStatus Status, string? Tag, ReleaseVersion? Latest, string PageUrl, bool CanInstallInApp, bool ShouldNotify);
 
-    // Ειδοποίηση νέας έκδοσης του GearWin (balloon). Ανεξάρτητη από τις βαριές σαρώσεις (winget/οδηγοί/Windows Update) ώστε να μη
+    // Ειδοποίηση νέας έκδοσης του GearWin (ένα επιλεγμένο κανάλι). Ανεξάρτητη από τις βαριές σαρώσεις (winget/οδηγοί/Windows Update) ώστε να μη
     // καθυστερεί λεπτά: πρώτος έλεγχος ~30 s μετά την εκκίνηση και μετά κάθε 24 ώρες. Ένα GET στο GitHub API με ETag (το 304 δεν μετράει στο όριο),
     // timeout 8 s, σιωπηλή αποτυχία. ΜΙΑ ειδοποίηση ανά έκδοση (OncePerVersionStore). Δεν ειδοποιεί όταν ο χρήστης παίζει/παρουσιάζει σε πλήρη οθόνη
     // (θα ξαναδοκιμάσει σε 30 λεπτά). Η εγκατάσταση παραμένει στο SelfUpdateService (υποχρεωτικό SHA-256, ρητή επιβεβαίωση)·
@@ -142,12 +142,14 @@ namespace OptimizerWpf.Services
                 var outcome = await CheckAsync(store, SelfUpdateService.CurrentReleaseVersion, ct: request.Token);
                 if (generation != _generation || !AppSettingsService.Current.SelfUpdateCheckEnabled || !outcome.ShouldNotify || outcome.Latest == null) return;
                 if (UserIsBusy()) { next = BusyRetry; return; }
-                store.MarkSeen(KeyBalloon, outcome.Latest);
-                // 6.7.1: popup με Εγκατάσταση / Αργότερα / Παράλειψη έκδοσης / Τι νέο υπάρχει (όπως στο Crawler) + μπαλόνι του tray
-                Views.UpdateAnnounceWindow.ShowFor(outcome, store);
-                TrayIconService.ShowNotificationBalloon(LanguageService.T("SelfUpdate_NotifyTitle"),
-                    string.Format(LanguageService.T("SelfUpdate_NotifyBodyPage"), outcome.Latest),
-                    outcome.CanInstallInApp ? TrayIconService.OpenSettings : () => OpenReleasePage(outcome.PageUrl));
+                // The selected channel is exclusive; no second notification.
+                if (TryPresentNotification(AppSettingsService.Current.SelfUpdateUseWindowsNotification,
+                    () => Views.UpdateAnnounceWindow.TryShowFor(outcome, store),
+                    () => TrayIconService.TryShowNotificationBalloon(LanguageService.T("SelfUpdate_NotifyTitle"),
+                        string.Format(LanguageService.T("SelfUpdate_NotifyBodyPage"), outcome.Latest),
+                        outcome.CanInstallInApp ? TrayIconService.OpenSettings : () => OpenReleasePage(outcome.PageUrl))))
+                    store.MarkSeen(KeyBalloon, outcome.Latest);
+                else next = BusyRetry;
             }
             catch { /* ο έλεγχος νέας έκδοσης δεν πρέπει ποτέ να ρίξει την εφαρμογή */ }
             finally
@@ -163,6 +165,9 @@ namespace OptimizerWpf.Services
                 }
             }
         }
+
+        internal static bool TryPresentNotification(bool useWindows, Func<bool> showCustom, Func<bool> showWindows)
+            => useWindows ? showWindows() : showCustom();
 
         public static void OpenReleasePage(string url)
         {
