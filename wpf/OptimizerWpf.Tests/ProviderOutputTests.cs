@@ -63,6 +63,41 @@ public class ProviderOutputTests
         Assert.Empty(unknown.Rows);
     }
 
+    [Theory]
+    [InlineData("----    ----------------- --------------")]
+    [InlineData("Name    Installed Version Latest Version\n----    ----------------- --------------")]
+    [InlineData("----    ----------------- --------------\n7zip 22.01 23.01")]
+    public void ScoopTruncatedOrHeaderlessReportIsNotConfirmed(string output)
+    {
+        var result = Run(i => ProviderOutput.Scoop(output, i));
+        Assert.False(result.Complete);
+        Assert.Empty(result.Rows);
+    }
+
+    [Theory]
+    [InlineData("WARN 123 456")]
+    [InlineData("ERROR 123 456")]
+    [InlineData("WARNING: 123 456")]
+    [InlineData("ERROR: 123 456")]
+    public void ScoopDiagnosticsCannotBecomePackagesOrConfirmFullScan(string diagnostic)
+    {
+        var result = Run(i => ProviderOutput.Scoop(Lines(
+            "Name    Installed Version Latest Version Missing Dependencies Info",
+            "----    ----------------- -------------- -------------------- ----",
+            "7zip 22.01 23.01", diagnostic), i));
+        Assert.False(result.Complete);
+        Assert.Equal("7zip", Assert.Single(result.Rows).Id);
+    }
+
+    [Fact]
+    public void ScoopErrorIsNotErasedByLaterEmptyStatus()
+    {
+        var result = Run(i => ProviderOutput.Scoop(Lines(
+            "ERROR: provider query failed", "Everything is ok"), i));
+        Assert.False(result.Complete);
+        Assert.Empty(result.Rows);
+    }
+
     [Fact]
     public void ComposerEmptyInventoryIsConfirmedAndOtherTextIsNot()
     {

@@ -72,22 +72,63 @@ internal static class ProviderOutput
     internal static List<WingetUpdate> Scoop(string output, Action incomplete)
     {
         var list = new List<WingetUpdate>();
-        bool table = false, settled = false;
+        bool header = false, table = false, settled = false;
         foreach (var raw in output.Split('\n'))
         {
             var line = Regex.Replace(raw, "\u001b\\[[0-9;]*m", "").Trim();
-            if (Regex.IsMatch(line, @"\A-{4}[- ]*\z")) { table = true; continue; }
+            // The documented stale-bucket advisory can accompany a valid status
+            // report. Other diagnostics are not rows or evidence of completeness.
+            if (line.StartsWith("WARN ", StringComparison.OrdinalIgnoreCase) ||
+                line.StartsWith("WARNING:", StringComparison.OrdinalIgnoreCase) ||
+                line.StartsWith("ERROR ", StringComparison.OrdinalIgnoreCase) ||
+                line.StartsWith("ERROR:", StringComparison.OrdinalIgnoreCase))
+            {
+                if (!line.StartsWith("WARN  Scoop bucket(s) out of date.", StringComparison.OrdinalIgnoreCase))
+                    incomplete();
+                continue;
+            }
+            if (Regex.IsMatch(line, @"\AName\s+Installed Version\s+Latest Version(?:\s|$)", RegexOptions.IgnoreCase))
+            {
+                header = true;
+                table = false;
+                continue;
+            }
+            if (Regex.IsMatch(line, @"\A-{4}[- ]*\z"))
+            {
+                if (!header) incomplete();
+                table = header;
+                header = false;
+                continue;
+            }
             if (line.StartsWith("Latest versions for all apps are installed", StringComparison.OrdinalIgnoreCase) ||
-                line.StartsWith("Everything is ok", StringComparison.OrdinalIgnoreCase)) settled = true;
+                line.StartsWith("Everything is ok", StringComparison.OrdinalIgnoreCase))
+            {
+                settled = true;
+                table = false;
+                continue;
+            }
             if (!table) continue;
-            if (line.Length == 0) { table = false; settled = true; continue; }
+            if (line.Length == 0) { table = false; continue; }
             var parts = Regex.Split(line, @"\s+");
-            // A row without a newer version reports something else, such as a missing dependency.
-            if (parts.Length >= 3 && parts[1].Any(char.IsDigit) && parts[2].Any(char.IsDigit))
-                list.Add(new WingetUpdate(parts[0], parts[0], parts[1], parts[2], "scoop"));
-            settled = true;
+            // A removed manifest is not an available update.
+            if (parts.Length >= 4 && parts[2].Equals("Manifest", StringComparison.OrdinalIgnoreCase) &&
+                parts[3].Equals("removed", StringComparison.OrdinalIgnoreCase))
+            {
+                settled = true;
+                continue;
+            }
+            if (parts.Length >= 3 && WingetService.IsSafePackageId(parts[0], "scoop") &&
+                parts[1].Any(char.IsDigit) && parts[2].Any(char.IsDigit))
+            {
+                var row = new WingetUpdate(parts[0], parts[0], parts[1], parts[2], "scoop");
+                if (WingetService.IsVerifiedProviderRow(row)) list.Add(row);
+                else incomplete();
+                settled = true;
+            }
+            else incomplete();
         }
-        if (!settled && !table) incomplete();
+        // A bare ruler/header or diagnostics-only output cannot confirm an empty scan.
+        if (!settled) incomplete();
         return list;
     }
 
