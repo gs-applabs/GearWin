@@ -43,6 +43,21 @@ public class ProviderOutputTests
         }
     }
 
+    [Theory]
+    [InlineData("""{"ambiguous":[{"current":"1","latest":"2"},{"current":"3","latest":"4"}],"safe":{"current":"1","latest":"2"}}""")]
+    [InlineData("""{"ambiguous":{"current":"1","latest":"2"},"ambiguous":{"current":"3","latest":"4"},"safe":{"current":"1","latest":"2"}}""")]
+    [InlineData("""[{"name":"ambiguous","current":"1","latest":"2"},{"name":"AMBIGUOUS","current":"3","latest":"4"},{"name":"safe","current":"1","latest":"2"}]""")]
+    [InlineData("""{"ambiguous":[],"safe":{"current":"1","latest":"2"}}""")]
+    public void NodeAmbiguousInstallationsNeverSelectFirstLocation(string output)
+    {
+        foreach (var source in new[] { "npm (global)", "pnpm (global)" })
+        {
+            var result = Run(i => ProviderOutput.Node(output, source, i));
+            Assert.False(result.Complete);
+            Assert.Equal("safe", Assert.Single(result.Rows).Id);
+        }
+    }
+
     [Fact]
     public void ScoopSentencesAndHeadingsNeverBecomeUpdates()
     {

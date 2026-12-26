@@ -28,17 +28,27 @@ internal static class ProviderOutput
             var root = document.RootElement;
             IEnumerable<(string Name, JsonElement Value)> entries;
             if (root.ValueKind == JsonValueKind.Object)
-                entries = root.EnumerateObject().Select(p => (p.Name,
-                    p.Value.ValueKind == JsonValueKind.Array ? p.Value.EnumerateArray().FirstOrDefault() : p.Value));
+                entries = root.EnumerateObject().Select(p => (p.Name, p.Value));
             else if (root.ValueKind == JsonValueKind.Array)
                 entries = root.EnumerateArray().Select(e => (Text(e, "name"), e));
             else { incomplete(); return list; }
-            foreach (var (name, value) in entries)
+            foreach (var group in entries.GroupBy(e => e.Name, StringComparer.OrdinalIgnoreCase))
             {
+                // A package can appear at several installation locations. The
+                // current update identity does not include that location, so
+                // selecting the first result would silently guess the target.
+                if (group.Count() != 1) { incomplete(); continue; }
+                var (name, value) = group.Single();
+                var rowValue = value;
+                if (rowValue.ValueKind == JsonValueKind.Array)
+                {
+                    if (rowValue.GetArrayLength() != 1) { incomplete(); continue; }
+                    rowValue = rowValue[0];
+                }
                 // {"error": ...} is npm's failure report, not a package.
-                if (name.Length == 0 || value.ValueKind != JsonValueKind.Object ||
-                    (name == "error" && value.TryGetProperty("code", out _))) { incomplete(); continue; }
-                list.Add(new WingetUpdate(name, name, Text(value, "current"), Text(value, "latest"), source));
+                if (name.Length == 0 || rowValue.ValueKind != JsonValueKind.Object ||
+                    (name == "error" && rowValue.TryGetProperty("code", out _))) { incomplete(); continue; }
+                list.Add(new WingetUpdate(name, name, Text(rowValue, "current"), Text(rowValue, "latest"), source));
             }
         }
         catch (JsonException) { incomplete(); }
