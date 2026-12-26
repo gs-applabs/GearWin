@@ -56,6 +56,51 @@ public class GpuAdapterTests
         Assert.All(rows, row => Assert.Equal(new GpuLiveReading(false, null, null, null, null), row));
     }
 
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void ConflictingPhysicalLuidsNeverBorrowCounters(bool reverse)
+    {
+        var conflict = new[] { Adapters[0], Adapters[1] with { Luid = First.ToUpperInvariant() } };
+        if (reverse) System.Array.Reverse(conflict);
+        var rows = GpuAdapterService.Compose(new[] { ("Radeon", (string?)FirstPnp), ("GeForce", (string?)SecondPnp) },
+            conflict, new Dictionary<string, int> { [First] = 60 },
+            new Dictionary<string, long> { [First] = 1024 }, System.Array.Empty<GpuSensorReading>());
+        Assert.All(rows, row => Assert.Equal(new GpuLiveReading(false, null, null, null, null), row));
+    }
+
+    [Fact]
+    public void MissingLuidDoesNotHideAnIndependentValidAdapter()
+    {
+        var inventory = new[] { Adapters[0] with { Luid = "" }, Adapters[1] };
+        var matches = GpuAdapterService.Correlate(new[] { FirstPnp, SecondPnp }, inventory);
+        Assert.Null(matches[0]);
+        Assert.Equal(Second, matches[1]?.Luid);
+    }
+
+    [Fact]
+    public void DuplicateMemoryInstanceInvalidatesOnlyItsOwnAdapter()
+    {
+        var memory = GpuAdapterService.MemoryByAdapter(new[]
+        {
+            ($"{First}_phys_0", 100L), ($"{First.ToUpperInvariant()}_PHYS_0", 100L),
+            ($"{Second}_phys_0", 200L), ($"{Second}_phys_1", 300L)
+        });
+        Assert.False(memory.ContainsKey(First));
+        Assert.Equal(500L, memory[Second]);
+    }
+
+    [Fact]
+    public void EmptyHardwareNamesNeverAuthorizeSensorReadings()
+    {
+        var rows = GpuAdapterService.Compose(new[] { (" ", (string?)FirstPnp) }, Adapters,
+            new Dictionary<string, int>(), new Dictionary<string, long>(),
+            new[] { new GpuSensorReading("", 80, 1.2) });
+        Assert.True(rows[0].Matched);
+        Assert.Null(rows[0].TemperatureCelsius);
+        Assert.Null(rows[0].Volts);
+    }
+
     [Fact]
     public void LuidAndInstanceNamesUseTheSameKey()
     {

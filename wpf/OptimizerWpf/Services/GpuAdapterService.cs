@@ -42,12 +42,21 @@ internal static class GpuAdapterService
         IReadOnlyList<DxgiAdapter> adapters)
     {
         var parsed = pnpDeviceIds.Select(ParsePnpIds).ToArray();
+        // LUID is the key used by telemetry. Conflicting inventory records
+        // must never associate the same counters with two physical devices.
+        var physical = adapters.Where(a => !a.Software).ToArray();
+        var ambiguousKeys = physical.GroupBy(a => a.Luid, StringComparer.OrdinalIgnoreCase)
+            .Where(g => g.Count() > 1).Select(g => g.Key)
+            .ToHashSet(StringComparer.OrdinalIgnoreCase);
         return parsed.Select(ids =>
         {
             if (ids == null || parsed.Count(other => other == ids) != 1) return null;
-            var matches = adapters.Where(a => !a.Software && (a.VendorId, a.DeviceId, a.SubSystemId, a.Revision) == ids.Value)
+            var matches = physical.Where(a => (a.VendorId, a.DeviceId, a.SubSystemId, a.Revision) == ids.Value)
                 .Take(2).ToArray();
-            return matches.Length == 1 ? matches[0] : null;
+            if (matches.Length != 1) return null;
+            var match = matches[0];
+            return !string.IsNullOrWhiteSpace(match.Luid) && !ambiguousKeys.Contains(match.Luid)
+                ? match : null;
         }).ToArray();
     }
 
@@ -71,12 +80,14 @@ internal static class GpuAdapterService
     {
         var result = new Dictionary<string, long>(StringComparer.Ordinal);
         var refused = new HashSet<string>(StringComparer.Ordinal);
+        var seenInstances = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
         foreach (var (instance, bytes) in readings)
         {
             var key = AdapterKey(instance);
             if (key == null) continue;
             long total = result.GetValueOrDefault(key);
-            if (bytes < 0 || bytes > (1L << 40) - total) { refused.Add(key); continue; }
+            if (!seenInstances.Add(instance) || bytes < 0 || bytes > (1L << 40) - total)
+            { refused.Add(key); continue; }
             result[key] = total + bytes;
         }
         foreach (var key in refused) result.Remove(key);
@@ -88,7 +99,8 @@ internal static class GpuAdapterService
         IReadOnlyDictionary<string, long> memory, IReadOnlyList<GpuSensorReading> sensors)
     {
         var matched = Correlate(gpus.Select(g => g.PnpDeviceId).ToArray(), adapters);
-        bool Same(string a, string b) => a.Trim().Equals(b.Trim(), StringComparison.OrdinalIgnoreCase);
+        bool Same(string a, string b) => !string.IsNullOrWhiteSpace(a) &&
+            !string.IsNullOrWhiteSpace(b) && a.Trim().Equals(b.Trim(), StringComparison.OrdinalIgnoreCase);
         return gpus.Select((gpu, index) =>
         {
             var adapter = matched[index];
