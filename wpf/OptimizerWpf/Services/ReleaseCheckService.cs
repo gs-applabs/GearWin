@@ -143,11 +143,15 @@ namespace OptimizerWpf.Services
                 if (generation != _generation || !AppSettingsService.Current.SelfUpdateCheckEnabled || !outcome.ShouldNotify || outcome.Latest == null) return;
                 if (UserIsBusy()) { next = BusyRetry; return; }
                 // The selected channel is exclusive; no second notification.
+#if OPSIS_NOTIFICATION_CANDIDATE
+                if (TrayIconService.TryShowSharedReleaseNotification(outcome, store))
+#else
                 if (TryPresentNotification(AppSettingsService.Current.SelfUpdateUseWindowsNotification,
                     () => Views.UpdateAnnounceWindow.TryShowFor(outcome, store),
                     () => TrayIconService.TryShowNotificationBalloon(LanguageService.T("SelfUpdate_NotifyTitle"),
                         string.Format(LanguageService.T("SelfUpdate_NotifyBodyPage"), outcome.Latest),
                         outcome.CanInstallInApp ? TrayIconService.OpenSettings : () => OpenReleasePage(outcome.PageUrl))))
+#endif
                     store.MarkSeen(KeyBalloon, outcome.Latest);
                 else next = BusyRetry;
             }

@@ -98,4 +98,37 @@
     <Error Condition="'$(OpsisCompositionCandidate)' == 'true' Or '$(OpsisCompositionRequired)' == 'true'" Text="Native Composition is a development candidate, not an accepted distribution dependency."/>
     <Error Condition="Exists('$(TargetDir)Opsis.UI.Composition.dll') Or Exists('$(TargetDir)Opsis.UI.Composition.Native.dll')" Text="Clean stale Composition development artifacts before packaging."/>
   </Target>
+  <!-- Source implementation of the common notification engine. A future exact
+       producer artifact is required; the older committed DLL has no new API. -->
+  <PropertyGroup Condition="'$(OpsisNotificationCandidate)' == 'true' And ('$(MSBuildProjectName)' == 'OptimizerWpf' Or '$(MSBuildProjectName)' == 'OptimizerWpf.Tests')">
+    <OpsisNotificationRequired>true</OpsisNotificationRequired>
+    <DefineConstants>$(DefineConstants);OPSIS_NOTIFICATION_CANDIDATE</DefineConstants>
+  </PropertyGroup>
+  <ItemGroup Condition="'$(OpsisNotificationRequired)' == 'true' And '$(OpsisCompositionRequired)' != 'true'">
+    <Reference Include="Opsis.UI"><HintPath>$(OpsisNotificationDll)</HintPath><Private>true</Private></Reference>
+  </ItemGroup>
+  <Target Name="AdmitNotificationCandidate" BeforeTargets="ResolveReferences;ResolveAssemblyReferences" Condition="'$(OpsisNotificationRequired)' == 'true'">
+    <Error Condition="'$(OpsisCompositionRequired)' == 'true'" Text="Notification and old Composition candidate pins cannot be mixed. Admit a unified producer set first." />
+    <Error Condition="'$(OpsisNotificationDll)' == '' Or !Exists('$(OpsisNotificationDll)')" Text="Supply the exact new Opsis.UI producer DLL." />
+    <Error Condition="!$([System.Text.RegularExpressions.Regex]::IsMatch('$(OpsisNotificationExpectedSha256)', '^[A-Fa-f0-9]{64}
+))" Text="Expected notification producer SHA-256 required." />
+    <GetFileHash Files="$(OpsisNotificationDll)" Algorithm="SHA256"><Output TaskParameter="Hash" PropertyName="_NotificationActualHash"/></GetFileHash>
+    <Error Condition="'$(_NotificationActualHash)' != '$(OpsisNotificationExpectedSha256)'" Text="Wrong notification producer bytes." />
+    <GetAssemblyIdentity AssemblyFiles="$(OpsisNotificationDll)"><Output TaskParameter="Assemblies" ItemName="_NotificationIdentity"/></GetAssemblyIdentity>
+    <Error Condition="'%(_NotificationIdentity.Name)' != 'Opsis.UI' Or '%(_NotificationIdentity.Version)' != '0.1.0.0'" Text="Wrong notification producer ABI." />
+  </Target>
+  <Target Name="VerifyResolvedNotificationCandidate" AfterTargets="ResolveAssemblyReferences" Condition="'$(OpsisNotificationRequired)' == 'true'">
+    <ItemGroup><_NotificationResolved Include="@(ReferencePath)" Condition="'%(ReferencePath.Filename)' == 'Opsis.UI'"/></ItemGroup>
+    <Error Condition="'@(_NotificationResolved->Count())' != '1'" Text="Exactly one notification producer must be resolved." />
+    <GetFileHash Files="@(_NotificationResolved)" Algorithm="SHA256"><Output TaskParameter="Hash" PropertyName="_NotificationResolvedHash"/></GetFileHash>
+    <Error Condition="'$(_NotificationResolvedHash)' != '$(OpsisNotificationExpectedSha256)'" Text="Resolved notification DLL differs from producer." />
+  </Target>
+  <Target Name="VerifyCopiedNotificationCandidate" AfterTargets="CopyFilesToOutputDirectory" Condition="'$(OpsisNotificationRequired)' == 'true'">
+    <GetFileHash Files="$(TargetDir)Opsis.UI.dll" Algorithm="SHA256"><Output TaskParameter="Hash" PropertyName="_NotificationCopiedHash"/></GetFileHash>
+    <Error Condition="'$(_NotificationCopiedHash)' != '$(OpsisNotificationExpectedSha256)'" Text="Output notification DLL differs from producer." />
+  </Target>
+  <Target Name="RejectUnpromotedNotificationCandidatePublish" BeforeTargets="PrepareForPublish" Condition="'$(MSBuildProjectName)' == 'OptimizerWpf'">
+    <Error Condition="'$(OpsisNotificationRequired)' == 'true' Or '$(OpsisNotificationCandidate)' == 'true'" Text="Notification development build cannot be distributed." />
+    <Error Condition="'$(OpsisCompositionRequired)' != 'true' And Exists('$(TargetDir)Opsis.UI.dll')" Text="Clean stale shared notification/Composition output before packaging." />
+  </Target>
 </Project>

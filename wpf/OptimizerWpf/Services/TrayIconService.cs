@@ -198,6 +198,31 @@ namespace OptimizerWpf.Services
         // onClick=null πέφτει πίσω στο άνοιγμα της καρτέλας Βελτιστοποίηση (προεπιλογή αρχικά για
         // εφαρμογές/οδηγούς, το όνομα της μεθόδου έμεινε γενικό μόλις προστέθηκε η ειδοποίηση δίσκου).
         private static Action? _balloonClickAction;
+#if OPSIS_NOTIFICATION_CANDIDATE
+        private static SharedNotificationSession? _notifications;
+
+        internal static bool TryShowSharedReleaseNotification(ReleaseCheckOutcome outcome, OncePerVersionStore store)
+        {
+            if (IsExiting || _icon is null || _ownedIcon is null || outcome.Latest is null) return false;
+            _notifications ??= new SharedNotificationSession();
+            return _notifications.PresentRelease(outcome, store, _ownedIcon,
+                (message, action) => TryShowNativeNotification(message, action));
+        }
+
+        private static bool TryShowNativeNotification(Opsis.UI.NotificationMessage message, Action action)
+        {
+            if (IsExiting || _icon is null || !_icon.Visible) return false;
+            var previous = _balloonClickAction;
+            _balloonClickAction = action;
+            try
+            {
+                if (Opsis.UI.WindowsBalloon.TryShow(_icon, message)) return true;
+                _balloonClickAction = previous;
+                return false;
+            }
+            catch { _balloonClickAction = previous; throw; }
+        }
+#endif
 
         internal static string SafeTooltip(string value) => value.Length <= 63 ? value :
             value[..(char.IsHighSurrogate(value[62]) ? 62 : 63)];
@@ -208,10 +233,15 @@ namespace OptimizerWpf.Services
         // Accepted submission does not guarantee Windows displayed it.
         internal static bool TryShowNotificationBalloon(string title, string text, Action? onClick = null)
         {
-            if (_icon == null) return false;
+#if OPSIS_NOTIFICATION_CANDIDATE
+            return TryShowNativeNotification(new Opsis.UI.NotificationMessage("legacy-native", title, text),
+                onClick ?? (() => OpenTab("Bloatware#0")));
+#else
+            if (_icon == null || !_icon.Visible) return false;
             _balloonClickAction = onClick ?? (() => OpenTab("Bloatware#0"));
             _icon.ShowBalloonTip(8000, title, text, ToolTipIcon.Info);
             return true;
+#endif
         }
 
         // ΝΕΟ - βοηθητική μέθοδος: επαναφέρει το κύριο παράθυρο και επιλέγει την καρτέλα tag -
@@ -284,7 +314,17 @@ namespace OptimizerWpf.Services
             _balloonClickAction = null;
             _widgetMenuItem = _quickCleanMenuItem = _openMainItem = _healthCheckItem =
                 _clipboardHistoryItem = _exitItem = _guideItem = _suiteItem = null;
-            try { popup?.Close(); }
+            try
+            {
+#if OPSIS_NOTIFICATION_CANDIDATE
+                var notifications = _notifications;
+                _notifications = null;
+                try { notifications?.Dispose(); }
+                finally { popup?.Close(); }
+#else
+                popup?.Close();
+#endif
+            }
             catch (InvalidOperationException) { }
             finally
             {
