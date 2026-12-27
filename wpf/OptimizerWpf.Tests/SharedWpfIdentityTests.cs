@@ -24,7 +24,12 @@ public sealed class SharedWpfIdentityTests
         Assert.NotNull(expected);
         var mode = Assert.Single(typeof(SharedWpfIdentityTests).Assembly.GetCustomAttributes<AssemblyMetadataAttribute>()
             .Where(a => a.Key == "OpsisWpfIntegrationMode")).Value;
-        Assert.Contains(mode, new[] { "local-qa", "producer-certification", "production-preparation" });
+        Assert.Contains(mode, new[] { "local-qa", "producer-certification", "stable-production" });
+        if (mode == "stable-production")
+        {
+            Assert.Equal("2361d9aa10c08faa7d6854e59b11920e846f85728e69803839940984b201fa51", expected, ignoreCase: true);
+            Assert.Equal("0.7.0.0", System.Diagnostics.FileVersionInfo.GetVersionInfo(assembly.Location).FileVersion);
+        }
         var hostMode = Assert.Single(typeof(OptimizerWpf.App).Assembly.GetCustomAttributes<AssemblyMetadataAttribute>()
             .Where(a => a.Key == "OpsisWpfIntegrationMode")).Value;
         Assert.Equal(mode, hostMode);
