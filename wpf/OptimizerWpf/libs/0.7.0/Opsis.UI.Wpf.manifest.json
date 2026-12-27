@@ -1,0 +1,16 @@
+{
+  "schema": 1,
+  "version": "0.7.0",
+  "targetFramework": "net11.0-windows",
+  "assemblyName": "Opsis.UI.Wpf",
+  "assemblyVersion": "0.6.1.0",
+  "fileVersion": "0.7.0.0",
+  "sha256": "2361d9aa10c08faa7d6854e59b11920e846f85728e69803839940984b201fa51",
+  "source": "d96d01df75d681255cb981ecb022971816c794ea",
+  "run": "52057591603",
+  "consumerSource": "dcc96a4c6b082c15ab6b1012c7e8203beb7ad2f0",
+  "status": "stable-release",
+  "release": "https://github.com/gs-applabs/Opsis.UI-public/releases/tag/v0.7.0",
+  "deliveryCommit": "72ac15fadd9a8d97c528f6468166944a73bf9e69",
+  "scope": "Exact provider WPF bytes; candidate-mode consumer 3259/3259 tests; normal production and installer revalidation pending"
+}

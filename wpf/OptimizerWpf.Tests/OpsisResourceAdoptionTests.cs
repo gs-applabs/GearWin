@@ -68,7 +68,7 @@ public class OpsisResourceAdoptionTests
     [Fact]
     public void RuntimeSharedIdentityRejectsWrongFrameworkAbiAndDigest()
     {
-        const string hash = "4350021bfc9b5fe3e41ef9e6452cba73d336c06a2b641eb509a804b340ec6d9e";
+        const string hash = "2361d9aa10c08faa7d6854e59b11920e846f85728e69803839940984b201fa51";
         var abi = new Version(0, 6, 1, 0);
         const string framework = ".NETCoreApp,Version=v11.0";
         Assert.True(OptimizerWpf.OpsisSharedResources.MatchesSharedIdentity("Opsis.UI.Wpf", abi, framework, hash, hash.ToUpperInvariant()));
@@ -79,17 +79,37 @@ public class OpsisResourceAdoptionTests
     }
 
     [Fact]
-    public void LocalAndProductionPreparationUseOnlyActual070ProductPin()
+    public void LocalAndProductionUseOnlyReleased070ProductPin()
     {
         DirectoryInfo? root = new DirectoryInfo(AppContext.BaseDirectory);
         while (root != null && !File.Exists(Path.Combine(root.FullName, "wpf", "Directory.Build.targets"))) root = root.Parent;
         Assert.NotNull(root);
         var targets = File.ReadAllText(Path.Combine(root!.FullName, "wpf", "Directory.Build.targets"));
-        Assert.Contains("4350021BFC9B5FE3E41EF9E6452CBA73D336C06A2B641EB509A804B340EC6D9E", targets);
+        Assert.Contains("2361D9AA10C08FAA7D6854E59B11920E846F85728E69803839940984B201FA51", targets);
         Assert.DoesNotContain("7DBA792BC8721780EF1F405CE485A4E7798D7AE316D3DFBFE58B5049A9C086AB", targets);
         Assert.Contains("OptimizerWpf/libs/0.7.0/Opsis.UI.Wpf.dll", targets);
         Assert.Contains("RejectUnpromotedOpsisWpfCandidatePublish", targets);
+        Assert.Contains("VerifyStableWpfPublish", targets);
+        Assert.Contains("<OpsisWpfProduction>true</OpsisWpfProduction>", targets);
         Assert.Contains("RejectUnacceptedOpsisCompositionPublish", targets);
+    }
+
+    [Fact]
+    public void StableVendored070PayloadHasExactReleasedIdentity()
+    {
+        DirectoryInfo? root = new DirectoryInfo(AppContext.BaseDirectory);
+        const string relative = "wpf/OptimizerWpf/libs/0.7.0/Opsis.UI.Wpf.dll";
+        while (root != null && !File.Exists(Path.Combine(root.FullName, relative))) root = root.Parent;
+        Assert.NotNull(root);
+        var dll = Path.Combine(root!.FullName, relative);
+        using var manifest = System.Text.Json.JsonDocument.Parse(File.ReadAllText(Path.ChangeExtension(dll, ".manifest.json")));
+        var m = manifest.RootElement;
+        Assert.Equal("stable-release", m.GetProperty("status").GetString());
+        Assert.Equal("0.7.0.0", m.GetProperty("fileVersion").GetString());
+        Assert.Equal("d96d01df75d681255cb981ecb022971816c794ea", m.GetProperty("source").GetString());
+        Assert.Equal("2361d9aa10c08faa7d6854e59b11920e846f85728e69803839940984b201fa51", Convert.ToHexString(System.Security.Cryptography.SHA256.HashData(File.ReadAllBytes(dll))), ignoreCase: true);
+        Assert.Equal(new Version(0, 6, 1, 0), System.Reflection.AssemblyName.GetAssemblyName(dll).Version);
+        Assert.Equal("0.7.0.0", System.Diagnostics.FileVersionInfo.GetVersionInfo(dll).FileVersion);
     }
 
     [Fact]
