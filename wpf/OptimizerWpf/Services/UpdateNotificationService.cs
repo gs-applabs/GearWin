@@ -352,12 +352,17 @@ namespace OptimizerWpf.Services
             // announce=true (έλεγχος κατά την εκκίνηση): ο χρήστης θέλει να δει ΠΑΝΤΑ το μήνυμα όταν ανοίγει η
             // εφαρμογή, ακόμα κι αν ο αριθμός είναι ίδιος με την προηγούμενη ειδοποίηση.
             if (!announce && getLastNotified() == count) { Log($"MaybeNotify: '{title}' skipped, count unchanged ({count}) and announce=false"); return; }
-            setLastNotified(count);
-            // ΣΗΜΕΙΩΣΗ: αν ΑΥΤΗ η γραμμή καταγράφεται αλλά ο χρήστης δεν βλέπει κανένα toast, η ίδια η
-            // εφαρμογή ΚΑΛΕΙ σωστά το API - το Windows (Focus Assist/ρυθμίσεις ειδοποιήσεων ανά
-            // εφαρμογή) το καταπνίγει σιωπηλά, εκτός ελέγχου της εφαρμογής.
-            Log($"MaybeNotify: showing balloon '{title}' ({body})");
-            TrayIconService.ShowNotificationBalloon(title, body, onClick);
+            if (RecordSubmittedNotification(() => TrayIconService.TryShowNotificationBalloon(title, body, onClick),
+                () => setLastNotified(count)))
+                Log($"MaybeNotify: submitted balloon '{title}' ({body}); OS controls display");
+            else Log($"MaybeNotify: '{title}' not submitted; notification marker retained");
+        }
+
+        internal static bool RecordSubmittedNotification(Func<bool> submit, Action record)
+        {
+            if (!submit()) return false;
+            record();
+            return true;
         }
 
         // ΝΕΟ - roadmap ιδέα #4 - ελέγχει ΟΛΟΥΣ τους τοπικούς σταθερούς δίσκους (DriveType.Fixed, ΟΧΙ
@@ -422,11 +427,13 @@ namespace OptimizerWpf.Services
                         Math.Clamp(settings.LowDiskThresholdPercent, 1, 50))) return;
                 var last = settings.LastLowDiskNotifyAt;
                 if (last.HasValue && DateTime.Now - last.Value < TimeSpan.FromHours(24)) return;
-                settings.LastLowDiskNotifyAt = DateTime.Now;
-                AppSettingsService.Save();
-                TrayIconService.ShowNotificationBalloon(LanguageService.T("LowDisk_Title"),
+                RecordSubmittedNotification(() => TrayIconService.TryShowNotificationBalloon(LanguageService.T("LowDisk_Title"),
                     string.Format(LanguageService.T("LowDisk_Body"), result.Value.Name, (result.Value.Free / 1073741824.0).ToString("0.#")),
-                    () => TrayIconService.OpenTab("Optimization#1"));
+                    () => TrayIconService.OpenTab("Optimization#1")), () =>
+                    {
+                        settings.LastLowDiskNotifyAt = DateTime.Now;
+                        AppSettingsService.Save();
+                    });
             }
             catch (Exception ex) { System.Diagnostics.Trace.TraceWarning("Low disk query: " + ex.Message); }
             finally { _lowDiskInFlight = false; }

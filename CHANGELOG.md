@@ -497,3 +497,9 @@ and first translations (1.4–1.5), visual themes and animated backgrounds (1.6)
 driver tools/health/security features (1.8–1.9), the Home tab and a large tool expansion (2.0), an
 integrated menu and multi-source driver updates (2.1–2.6), and real window resizing with final polish
 (2.7–2.8.2). Full detail for this era is in the in-app Version History and in `HANDOFF.md`.
+
+## R5 — Notification submission history
+
+Add backward-compatible bool submission API; preserve existing single tray and action callbacks, restore prior callback on submission failure, bound native strings, and record update counts/low disk cooldown only after successful submission.
+
+<!-- R5-CONTINUITY {"id":"R5-GW-NOTIFICATION-SUBMISSION-MARKERS-20261227","baseline":"e665d404c2e959ee2c70c3d60e26b27c8af2210f","requirements":["CORE-04","CORE-05"],"existing":"GearWin already owns the tray icon and update/low disk histories; these markers were written before the tray had accepted the event.","delta":"Add backward-compatible bool submission API; preserve existing single tray and action callbacks, restore prior callback on submission failure, bound native strings, and record update counts/low disk cooldown only after successful submission.","paths":["wpf/OptimizerWpf/Services/TrayIconService.cs","wpf/OptimizerWpf/Services/UpdateNotificationService.cs","wpf/OptimizerWpf.Tests/TrayLifetimeTests.cs","CHANGELOG.md"],"preserve":["Existing update/driver/Windows/disk admission, consent, cooldown, startup behavior","Existing WPF certified pin and user settings","No second popup or icon"],"tests":"Four authored xUnit cases, not run.","limitations":"Shared custom/default channel integration still pending; Windows can suppress accepted submissions. No native build or binary promotion."} -->
