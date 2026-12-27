@@ -39,6 +39,7 @@ namespace OptimizerWpf.Views
 
             LoadPerformanceUi();
             ChkSelfUpdateCheck.IsChecked = AppSettingsService.Current.SelfUpdateCheckEnabled;
+            ComboReleaseNotificationChannel.SelectedIndex = AppSettingsService.Current.UseWindowsReleaseBalloon ? 1 : 0;
             TxtSelfUpdateStatus.Text = string.Format(LanguageService.T("SelfUpdate_Current"), SelfUpdateService.Current);
 
             ChkLowDiskNotifications.IsChecked = AppSettingsService.Current.LowDiskNotificationsEnabled;
@@ -187,6 +188,13 @@ namespace OptimizerWpf.Views
             AppSettingsService.Save();
             PerformanceProfileService.Reevaluate();
             ShowPerformanceDetected();
+        }
+
+        private void ComboReleaseNotificationChannel_SelectionChanged(object sender, SelectionChangedEventArgs e)
+        {
+            if (_loading || ComboReleaseNotificationChannel.SelectedIndex is not (0 or 1)) return;
+            AppSettingsService.Current.UseWindowsReleaseBalloon = ComboReleaseNotificationChannel.SelectedIndex == 1;
+            AppSettingsService.Save();
         }
 
         private void ChkSelfUpdateCheck_Click(object sender, RoutedEventArgs e)

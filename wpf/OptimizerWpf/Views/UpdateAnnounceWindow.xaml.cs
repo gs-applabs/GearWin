@@ -10,6 +10,7 @@ namespace OptimizerWpf.Views
     public partial class UpdateAnnounceWindow : Window
     {
         private static UpdateAnnounceWindow? _open;
+        private static bool _opening;
         private readonly ReleaseCheckOutcome _outcome;
         private readonly OncePerVersionStore _store;
 
@@ -32,11 +33,28 @@ namespace OptimizerWpf.Views
         }
 
         public static void ShowFor(ReleaseCheckOutcome outcome, OncePerVersionStore store)
+            => TryShowFor(outcome, store);
+
+        public static bool TryShowFor(ReleaseCheckOutcome outcome, OncePerVersionStore store)
         {
-            if (_open != null) return;
-            _open = new UpdateAnnounceWindow(outcome, store);
-            _open.Closed += (_, _) => _open = null;
-            _open.Show();
+            if (_opening || _open != null || TrayIconService.IsExiting) return false;
+            _opening = true;
+            UpdateAnnounceWindow? window = null;
+            try
+            {
+                window = new UpdateAnnounceWindow(outcome, store);
+                _open = window;
+                window.Closed += (_, _) => { if (ReferenceEquals(_open, window)) _open = null; };
+                window.Show();
+                return ReferenceEquals(_open, window) && window.IsVisible;
+            }
+            catch
+            {
+                if (ReferenceEquals(_open, window)) _open = null;
+                if (window != null) { try { window.Close(); } catch { } }
+                throw;
+            }
+            finally { _opening = false; }
         }
 
         private void BtnInstall_Click(object sender, RoutedEventArgs e)

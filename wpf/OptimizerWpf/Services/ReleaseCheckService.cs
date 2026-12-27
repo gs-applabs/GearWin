@@ -142,12 +142,14 @@ namespace OptimizerWpf.Services
                 var outcome = await CheckAsync(store, SelfUpdateService.CurrentReleaseVersion, ct: request.Token);
                 if (generation != _generation || !AppSettingsService.Current.SelfUpdateCheckEnabled || !outcome.ShouldNotify || outcome.Latest == null) return;
                 if (UserIsBusy()) { next = BusyRetry; return; }
-                store.MarkSeen(KeyBalloon, outcome.Latest);
-                // 6.7.1: popup με Εγκατάσταση / Αργότερα / Παράλειψη έκδοσης / Τι νέο υπάρχει (όπως στο Crawler) + μπαλόνι του tray
-                Views.UpdateAnnounceWindow.ShowFor(outcome, store);
-                TrayIconService.ShowNotificationBalloon(LanguageService.T("SelfUpdate_NotifyTitle"),
-                    string.Format(LanguageService.T("SelfUpdate_NotifyBodyPage"), outcome.Latest),
-                    outcome.CanInstallInApp ? TrayIconService.OpenSettings : () => OpenReleasePage(outcome.PageUrl));
+                var title = LanguageService.T("SelfUpdate_NotifyTitle");
+                var body = string.Format(LanguageService.T("SelfUpdate_NotifyBodyPage"), outcome.Latest);
+                next = BusyRetry; // refused or failed admission does not consume this release
+                if (TryPresentRelease(store, outcome.Latest, AppSettingsService.Current.UseWindowsReleaseBalloon,
+                    title, body, () => Views.UpdateAnnounceWindow.TryShowFor(outcome, store),
+                    () => TrayIconService.TryShowNotificationBalloon(title, body,
+                        outcome.CanInstallInApp ? TrayIconService.OpenSettings : () => OpenReleasePage(outcome.PageUrl))))
+                    next = Interval;
             }
             catch { /* ο έλεγχος νέας έκδοσης δεν πρέπει ποτέ να ρίξει την εφαρμογή */ }
             finally
@@ -162,6 +164,30 @@ namespace OptimizerWpf.Services
                     _timer.Start();
                 }
             }
+        }
+
+#if OPSIS_WPF_CANDIDATE
+        private static readonly Opsis.UI.Wpf.NotificationRouter ReleaseNotifications = new();
+#endif
+        // Preserve the existing persistent version identity across both channels.
+        // The unpromoted source candidate also uses shared OPSIS.UI admission.
+        internal static bool TryPresentRelease(OncePerVersionStore store, ReleaseVersion version, bool native,
+            string title, string body, Func<bool> custom, Func<bool> windows)
+        {
+            var seen = ReleaseVersion.ParseOrNull(store.Get(KeyBalloon));
+            var skipped = ReleaseVersion.ParseOrNull(store.Get(Views.UpdateAnnounceWindow.SkippedKey));
+            if ((seen != null && seen >= version) || (skipped != null && skipped >= version)) return true;
+#if OPSIS_WPF_CANDIDATE
+            var result = ReleaseNotifications.Present(new Opsis.UI.Wpf.NotificationMessage(
+                "gearwin.release:" + version, title, body),
+                native ? Opsis.UI.Wpf.NotificationChannel.WindowsBalloon : Opsis.UI.Wpf.NotificationChannel.Custom,
+                _ => custom(), _ => windows());
+            bool accepted = result is Opsis.UI.Wpf.NotificationResult.Accepted or Opsis.UI.Wpf.NotificationResult.Duplicate;
+#else
+            bool accepted = native ? windows() : custom();
+#endif
+            if (accepted) store.MarkSeen(KeyBalloon, version);
+            return accepted;
         }
 
         public static void OpenReleasePage(string url)
