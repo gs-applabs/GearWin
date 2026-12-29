@@ -1,5 +1,9 @@
 # GEARWIN — ENGINEERING INSTRUCTIONS (not a status file)
 
+## 0. Mandatory first read
+
+Before any project document or work, read the current [APPLICATION-CAPABILITIES.md](https://github.com/gs-applabs/gs-applabs/blob/main/APPLICATION-CAPABILITIES.md) from central main. Follow the registry's source/branch preflight, deduplication and end-of-session update contract; then follow local AGENTS.md and master roadmap. This applies to every Claude session and branch.
+
 Read [ROADMAP.md](ROADMAP.md) first: only active requirements, progress, evidence, priorities and continuity record. Active branch release/7.1.0-final. Resolve live SHA. User instruction 2026-11-30 supersedes all historical multi-file memory conventions: update ROADMAP.md only; no PROJECT_STATE.md or parallel handoff creation. Focused development checks only, full certification on frozen candidate at end. Preserve technical methods and current source, not outdated status. The historical instructions below apply only where relevant to current WPF/.NET architecture; legacy WinForms/PowerShell methods are not commands to port or reimplement. [Original CLAUDE instructions](https://github.com/gs-applabs/GearWin/blob/63796ab0498ca40763a798f08f33bf76b15d75c4/CLAUDE.md) and [original technical HANDOFF](https://github.com/gs-applabs/GearWin/blob/63796ab0498ca40763a798f08f33bf76b15d75c4/HANDOFF.md).
 
 CLAUDE.md — AI PROJECT OPERATING SYSTEM
