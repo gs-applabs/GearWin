@@ -177,6 +177,50 @@ public class VisualClosureTests
         Assert.Equal(new[] { "cpu", "disk" }, HomeView.NormalizeWideCards(new[] { "disk", "unknown", "cpu", "cpu" }));
     }
 
+    [Theory]
+    [InlineData(-5, 24)]
+    [InlineData(28, 28)]
+    [InlineData(36, 36)]
+    [InlineData(80, 80)]
+    [InlineData(250, 160)]
+    [InlineData(double.NaN, 36)]
+    public void HardwareChartResizeIsBounded(double requested, int expected) =>
+        Assert.Equal(expected, HardwareDashboardLayout.ClampChartHeight(requested));
+
+    [Fact]
+    public void ChartHeightSettingsAreScopedToKnownCardsAndThemes()
+    {
+        var normalized = HardwareDashboardLayout.NormalizeChartHeights(new System.Collections.Generic.Dictionary<string, int>
+        { ["cpu"] = 80, ["gpu"] = 999, ["disk"] = -1, ["unknown"] = 42 });
+        Assert.Equal(2, normalized.Count);
+        Assert.Equal(80, normalized["cpu"]);
+        Assert.Equal(160, normalized["gpu"]);
+        var settings = new AppSettings();
+        settings.HardwareChartHeights["Windows 11 Settings"] = normalized;
+        var restored = AppSettingsService.ParseSettings(System.Text.Json.JsonSerializer.Serialize(settings));
+        Assert.Equal(80, restored.HardwareChartHeights["Windows 11 Settings"]["cpu"]);
+        Assert.False(restored.HardwareChartHeights.ContainsKey("Windows Classic"));
+        Assert.Empty(new AppSettings().HardwareChartHeights);
+    }
+
+    [Theory]
+    [InlineData("HomeView.xaml")]
+    [InlineData("PcManagerHomeView.xaml")]
+    public void OriginalHardwareChartsHaveOneSharedResizeOwner(string file)
+    {
+        var doc = XDocument.Load(Path.Combine(Root(), "Views", file));
+        XNamespace x = "http://schemas.microsoft.com/winfx/2006/xaml";
+        foreach (var key in new[] { "Cpu", "Gpu", "Ram", "Disk" })
+        {
+            var usage = Assert.Single(doc.Descendants().Where(e => (string?)e.Attribute(x + "Name") == "Trend" + key));
+            var temp = Assert.Single(doc.Descendants().Where(e => (string?)e.Attribute(x + "Name") == "Thermal" + key));
+            Assert.Same(usage.Parent, temp.Parent);
+            Assert.Equal(2, usage.Parent!.Elements().Single(e => e.Name.LocalName == "Grid.RowDefinitions").Elements().Count());
+        }
+        var style = XDocument.Load(Path.Combine(Root(), "Themes", "Styles.xaml"));
+        Assert.Single(style.Descendants().Where(e => (string?)e.Attribute(x + "Key") == "HardwareChartResizeGripStyle"));
+    }
+
     [Fact]
     public void FullWidthHardwareCardsPackWithoutOverlapAndRetainLegacyWideSize()
     {

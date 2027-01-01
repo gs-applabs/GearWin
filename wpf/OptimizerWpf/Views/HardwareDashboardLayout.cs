@@ -15,6 +15,7 @@ internal sealed class HardwareDashboardLayout
 {
     private readonly Grid _grid;
     private readonly Button _button;
+    private readonly Dictionary<string, (FrameworkElement Usage, FrameworkElement Temperature, int DefaultHeight)> _charts = new(StringComparer.Ordinal);
 
     internal HardwareDashboardLayout(Grid grid, Button button)
     {
@@ -138,6 +139,133 @@ internal sealed class HardwareDashboardLayout
     {
         var layout = SavedHardwareLayout();
         ReflowHardwareCards(_grid, _grid.ActualWidth, layout.Wide, layout.Order, layout.Hidden, layout.FullWidth);
+        var heights = SavedChartHeights();
+        foreach (var (key, charts) in _charts)
+            ApplyChartHeight(key, heights.TryGetValue(key, out int height) ? height : charts.DefaultHeight);
+    }
+
+    internal static int ClampChartHeight(double height, int fallback = 36) =>
+        (int)Math.Round(Math.Clamp(double.IsFinite(height) ? height : fallback, 24, 160));
+
+    internal static Dictionary<string, int> NormalizeChartHeights(IReadOnlyDictionary<string, int>? heights)
+    {
+        var result = new Dictionary<string, int>(StringComparer.Ordinal);
+        if (heights != null)
+            foreach (var key in HardwareCardKeys)
+                if (heights.TryGetValue(key, out int height) && height > 0)
+                    result[key] = ClampChartHeight(height);
+        return result;
+    }
+
+    private static Dictionary<string, int> SavedChartHeights()
+    {
+        var map = AppSettingsService.Current.HardwareChartHeights;
+        return NormalizeChartHeights(map != null && map.TryGetValue(ThemeManager.CurrentPair.DisplayName, out var saved) ? saved : null);
+    }
+
+    private void ApplyChartHeight(string key, int height)
+    {
+        if (!_charts.TryGetValue(key, out var charts)) return;
+        height = ClampChartHeight(height, charts.DefaultHeight);
+        if (charts.Usage.Height != height) charts.Usage.Height = height;
+        if (charts.Temperature.Height != height) charts.Temperature.Height = height;
+    }
+
+    private void SaveChartHeight(string key, int? height)
+    {
+        if (!_charts.ContainsKey(key)) return;
+        var settings = AppSettingsService.Current;
+        var previous = settings.HardwareChartHeights;
+        var theme = ThemeManager.CurrentPair.DisplayName;
+        var next = new Dictionary<string, Dictionary<string, int>>(StringComparer.Ordinal);
+        foreach (var pair in ThemeCatalog.AllIncludingSkins)
+            if (previous != null && previous.TryGetValue(pair.DisplayName, out var saved))
+                next[pair.DisplayName] = NormalizeChartHeights(saved);
+        var current = SavedChartHeights();
+        if (height.HasValue) current[key] = ClampChartHeight(height.Value);
+        else current.Remove(key);
+        if (current.Count == 0) next.Remove(theme); else next[theme] = current;
+        settings.HardwareChartHeights = next;
+        if (!AppSettingsService.TrySave())
+        {
+            settings.HardwareChartHeights = previous;
+            StatusService.ReportKey("Adv_Failed");
+        }
+        RefreshHardwareLayout();
+    }
+
+    private static IEnumerable<FrameworkElement> NamedDescendants(DependencyObject root)
+    {
+        foreach (var child in LogicalTreeHelper.GetChildren(root).OfType<DependencyObject>())
+        {
+            if (child is FrameworkElement element) yield return element;
+            foreach (var nested in NamedDescendants(child)) yield return nested;
+        }
+    }
+
+    private void ConfigureChartResize(FrameworkElement card, string key)
+    {
+        var suffix = char.ToUpperInvariant(key[0]) + key.Substring(1);
+        var elements = NamedDescendants(card).ToArray();
+        var usage = elements.FirstOrDefault(e => e.Name == "Trend" + suffix);
+        var thermal = elements.FirstOrDefault(e => e.Name == "Thermal" + suffix);
+        if (usage == null || thermal == null || LogicalTreeHelper.GetParent(usage) is not Grid chartGrid ||
+            LogicalTreeHelper.GetParent(thermal) != chartGrid || chartGrid.RowDefinitions.Count != 2 ||
+            chartGrid.ColumnDefinitions.Count != 3) return;
+        _charts[key] = (usage, thermal, ClampChartHeight(usage.Height));
+        var grip = new Thumb { Height = 14, Cursor = Cursors.SizeNS, Focusable = true };
+        grip.SetResourceReference(FrameworkElement.StyleProperty, "HardwareChartResizeGripStyle");
+        void Label()
+        {
+            string label = HardwareCardTitle(key) + " · " + LanguageService.T("Visual_ChartResize");
+            grip.ToolTip = label;
+            System.Windows.Automation.AutomationProperties.SetName(grip, label);
+        }
+        Label();
+        grip.GotKeyboardFocus += (_, _) => Label();
+        grip.MouseEnter += (_, _) => Label();
+        chartGrid.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
+        Grid.SetRow(grip, 2); Grid.SetColumnSpan(grip, 3);
+        chartGrid.Children.Add(grip);
+        double dragHeight = 0;
+        int originalHeight = 0;
+        string? dragTheme = null;
+        grip.DragStarted += (_, _) =>
+        {
+            originalHeight = ClampChartHeight(usage.Height);
+            dragHeight = originalHeight;
+            dragTheme = ThemeManager.CurrentPair.DisplayName;
+        };
+        grip.DragDelta += (_, e) =>
+        {
+            if (dragTheme != ThemeManager.CurrentPair.DisplayName) { grip.CancelDrag(); return; }
+            dragHeight = Math.Clamp(dragHeight + e.VerticalChange, 24, 160);
+            ApplyChartHeight(key, ClampChartHeight(dragHeight));
+        };
+        grip.DragCompleted += (_, e) =>
+        {
+            bool commit = !e.Canceled && dragTheme == ThemeManager.CurrentPair.DisplayName &&
+                ClampChartHeight(dragHeight) != originalHeight;
+            dragTheme = null;
+            if (commit) SaveChartHeight(key, ClampChartHeight(dragHeight));
+            else RefreshHardwareLayout();
+        };
+        grip.PreviewKeyDown += (_, e) =>
+        {
+            if (e.Key == Key.Escape && grip.IsDragging) { grip.CancelDrag(); e.Handled = true; return; }
+            if (grip.IsDragging) return;
+            if (e.Key == Key.Up || e.Key == Key.Down)
+            {
+                SaveChartHeight(key, ClampChartHeight(usage.Height + (e.Key == Key.Down ? 8 : -8)));
+                e.Handled = true;
+            }
+            else if (e.Key == Key.Home)
+            {
+                SaveChartHeight(key, null);
+                e.Handled = true;
+            }
+        };
+        grip.Unloaded += (_, _) => { if (grip.IsDragging) grip.CancelDrag(); };
     }
 
     private enum HardwareLayoutAction { Wide, FullWidth, Standard, Earlier, Later, Hide, RestoreOne, Restore, Reset }
@@ -197,6 +325,7 @@ internal sealed class HardwareDashboardLayout
         var previousFull = settings.HardwareFullWidthCards;
         var previousOrder = settings.HardwareCardOrder;
         var previousHidden = settings.HardwareHiddenCards;
+        var previousCharts = settings.HardwareChartHeights;
         var theme = ThemeManager.CurrentPair.DisplayName;
         Dictionary<string, List<string>> Update(Dictionary<string, List<string>>? previous,
             Func<IEnumerable<string>?, IReadOnlyList<string>> normalize, List<string> values, bool remove)
@@ -212,8 +341,17 @@ internal sealed class HardwareDashboardLayout
         settings.HardwareFullWidthCards = Update(previousFull, NormalizeWideCards, full, full.Count == 0);
         settings.HardwareCardOrder = Update(previousOrder, NormalizeHardwareOrder, order, order.SequenceEqual(HardwareCardKeys));
         settings.HardwareHiddenCards = Update(previousHidden, NormalizeHardwareHidden, hidden, hidden.Count == 0);
+        if (action == HardwareLayoutAction.Reset)
+        {
+            var nextCharts = new Dictionary<string, Dictionary<string, int>>(StringComparer.Ordinal);
+            foreach (var pair in ThemeCatalog.AllIncludingSkins)
+                if (pair.DisplayName != theme && previousCharts != null && previousCharts.TryGetValue(pair.DisplayName, out var saved))
+                    nextCharts[pair.DisplayName] = NormalizeChartHeights(saved);
+            settings.HardwareChartHeights = nextCharts;
+        }
         if (!AppSettingsService.TrySave())
         {
+            settings.HardwareChartHeights = previousCharts;
             settings.HardwareWideCards = previousWide;
             settings.HardwareFullWidthCards = previousFull;
             settings.HardwareCardOrder = previousOrder;
@@ -238,6 +376,12 @@ internal sealed class HardwareDashboardLayout
         Add("Visual_CardWide", HardwareLayoutAction.Wide, index >= 0 && !layout.Wide.Contains(key));
         Add("Visual_CardFullWidth", HardwareLayoutAction.FullWidth, index >= 0 && !layout.FullWidth.Contains(key));
         Add("Visual_CardStandard", HardwareLayoutAction.Standard, index >= 0 && (layout.Wide.Contains(key) || layout.FullWidth.Contains(key)));
+        if (_charts.ContainsKey(key))
+        {
+            var resetChart = new MenuItem { Header = LanguageService.T("Visual_ChartReset"), IsEnabled = SavedChartHeights().ContainsKey(key) };
+            resetChart.Click += (_, _) => SaveChartHeight(key, null);
+            parent.Items.Add(resetChart);
+        }
         Add("Home_QuickEarlier", HardwareLayoutAction.Earlier, index > 0);
         Add("Home_QuickLater", HardwareLayoutAction.Later, index >= 0 && index < visible.Count - 1);
         Add("Home_QuickHide", HardwareLayoutAction.Hide, index >= 0 && visible.Count > 1);
@@ -246,7 +390,7 @@ internal sealed class HardwareDashboardLayout
             parent.Items.Add(new Separator());
             Add("Home_QuickRestore", HardwareLayoutAction.Restore, layout.Hidden.Count > 0);
             Add("Home_QuickResetLayout", HardwareLayoutAction.Reset,
-                layout.Wide.Count > 0 || layout.FullWidth.Count > 0 || layout.Hidden.Count > 0 || !layout.Order.SequenceEqual(HardwareCardKeys));
+                layout.Wide.Count > 0 || layout.FullWidth.Count > 0 || SavedChartHeights().Count > 0 || layout.Hidden.Count > 0 || !layout.Order.SequenceEqual(HardwareCardKeys));
         }
     }
 
@@ -271,6 +415,7 @@ internal sealed class HardwareDashboardLayout
                 AddHardwareMenuItems(menu, key, SavedHardwareLayout(), includeReset: true);
             };
             card.ContextMenu = menu;
+            ConfigureChartResize(card, key);
             System.Windows.Automation.AutomationProperties.SetName(card, HardwareCardTitle(key));
         }
     }
@@ -299,7 +444,7 @@ internal sealed class HardwareDashboardLayout
         var restore = new MenuItem { Header = LanguageService.T("Home_QuickRestore"), IsEnabled = layout.Hidden.Count > 0 };
         restore.Click += (_, _) => ChangeHardwareLayout("", HardwareLayoutAction.Restore);
         var reset = new MenuItem { Header = LanguageService.T("Home_QuickResetLayout"),
-            IsEnabled = layout.Wide.Count > 0 || layout.FullWidth.Count > 0 || layout.Hidden.Count > 0 || !layout.Order.SequenceEqual(HardwareCardKeys) };
+            IsEnabled = layout.Wide.Count > 0 || layout.FullWidth.Count > 0 || SavedChartHeights().Count > 0 || layout.Hidden.Count > 0 || !layout.Order.SequenceEqual(HardwareCardKeys) };
         reset.Click += (_, _) => ChangeHardwareLayout("", HardwareLayoutAction.Reset);
         menu.Items.Add(restore); menu.Items.Add(reset);
         _button.ContextMenu = menu;

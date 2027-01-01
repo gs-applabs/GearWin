@@ -199,6 +199,25 @@
     </Style>
 
     <views:HardwareCardSeverityConverter x:Key="HardwareCardSeverity"/>
+    <!-- Shared dashboard chart resize affordance; keyboard focus is visible in every skin. -->
+    <Style x:Key="HardwareChartResizeGripStyle" TargetType="Thumb">
+        <Setter Property="Background" Value="Transparent"/>
+        <Setter Property="Template">
+            <Setter.Value>
+                <ControlTemplate TargetType="Thumb">
+                    <Border Background="{TemplateBinding Background}">
+                        <Border x:Name="GripLine" Height="3" Width="28" CornerRadius="1.5"
+                                Background="{DynamicResource SubTextBrush}" HorizontalAlignment="Center" VerticalAlignment="Center"/>
+                    </Border>
+                    <ControlTemplate.Triggers>
+                        <Trigger Property="IsMouseOver" Value="True"><Setter TargetName="GripLine" Property="Background" Value="{DynamicResource AccentBrush}"/></Trigger>
+                        <Trigger Property="IsKeyboardFocused" Value="True"><Setter TargetName="GripLine" Property="Background" Value="{DynamicResource AccentBrush}"/><Setter TargetName="GripLine" Property="Height" Value="5"/></Trigger>
+                        <Trigger Property="IsDragging" Value="True"><Setter TargetName="GripLine" Property="Height" Value="5"/></Trigger>
+                    </ControlTemplate.Triggers>
+                </ControlTemplate>
+            </Setter.Value>
+        </Setter>
+    </Style>
     <Style x:Key="HardwareMetricCardStyle" TargetType="Border" BasedOn="{StaticResource CardStyle}">
         <Style.Triggers>
             <Trigger Property="Tag" Value="Warning">

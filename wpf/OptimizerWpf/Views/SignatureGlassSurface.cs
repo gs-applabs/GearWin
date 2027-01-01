@@ -24,6 +24,7 @@ public sealed class SignatureGlassSurface : Grid
     private readonly Border _fallback = new() { IsHitTestVisible = false };
     private Window? _owner;
     private DispatcherOperation? _pending;
+    private (Color Card, Color Accent, bool HighContrast)? _fallbackPalette;
 #if OPSIS_COMPOSITION_CANDIDATE
     private SignatureGlassPaneHost? _native;
     private bool _rejected;
@@ -127,16 +128,21 @@ public sealed class SignatureGlassSurface : Grid
         // Ordinary WPF material remains available independently of native composition.
         // High contrast always uses the existing opaque card resource.
         var theme = ThemeManager.CurrentTheme;
-        if (SystemParameters.HighContrast)
-            _fallback.SetResourceReference(Border.BackgroundProperty, "CardBgBrush");
-        else
+        var fallbackPalette = (theme.CardBg, theme.Accent, SystemParameters.HighContrast);
+        if (_fallbackPalette != fallbackPalette)
         {
+            if (SystemParameters.HighContrast)
+                _fallback.SetResourceReference(Border.BackgroundProperty, "CardBgBrush");
+            else
+            {
             var brush = new LinearGradientBrush { StartPoint = new Point(0, 0), EndPoint = new Point(1, 1) };
             brush.GradientStops.Add(new GradientStop(Mix(theme.CardBg, theme.Accent, .24), 0));
             brush.GradientStops.Add(new GradientStop(theme.CardBg, .48));
             brush.GradientStops.Add(new GradientStop(Mix(theme.CardBg, theme.Accent, .12), 1));
             brush.Freeze();
-            _fallback.Background = brush;
+                _fallback.Background = brush;
+            }
+            _fallbackPalette = fallbackPalette;
         }
 
 #if OPSIS_COMPOSITION_CANDIDATE
@@ -301,8 +307,9 @@ internal sealed class SignatureGlassPaneHost : HwndHost
     internal NativeRenderResult TryRender(Color accent, Color surface)
     {
         if (_reservedTargetUnavailable) return NativeRenderResult.Failed;
-        if (_child == IntPtr.Zero || !GetClientRect(_child, out var rect) || rect.Right <= 1 || rect.Bottom <= 1)
-            return NativeRenderResult.Pending;
+        if (_child == IntPtr.Zero) return NativeRenderResult.Pending;
+        if (!GetClientRect(_child, out var rect)) return NativeRenderResult.Failed;
+        if (rect.Right <= 1 || rect.Bottom <= 1) return NativeRenderResult.Pending;
         if (rect.Right > 4096 || rect.Bottom > 4096 || (long)rect.Right * rect.Bottom > 8388608)
             return NativeRenderResult.Failed;
         if (_renderer == null)

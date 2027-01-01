@@ -36,6 +36,34 @@ internal static class VisualEvidenceCatalog
         LanguageService.AllTranslations["tr"].Add("Visual_CardFullWidth", "Tam genişlikte kart");
         LanguageService.AllTranslations["ar"].Add("Visual_CardFullWidth", "بطاقة بعرض كامل");
         LanguageService.AllTranslations["hi"].Add("Visual_CardFullWidth", "पूरी चौड़ाई वाला कार्ड");
+        LanguageService.AllTranslations["el"].Add("Visual_ChartResize", "Ύψος γραφήματος (σύρε ή ↑/↓, Home για επαναφορά)");
+        LanguageService.AllTranslations["el"].Add("Visual_ChartReset", "Επαναφορά ύψους γραφήματος");
+        LanguageService.AllTranslations["en"].Add("Visual_ChartResize", "Chart height (drag or ↑/↓, Home to reset)");
+        LanguageService.AllTranslations["en"].Add("Visual_ChartReset", "Reset chart height");
+        LanguageService.AllTranslations["de"].Add("Visual_ChartResize", "Diagrammhöhe (ziehen oder ↑/↓, Pos1 zum Zurücksetzen)");
+        LanguageService.AllTranslations["de"].Add("Visual_ChartReset", "Diagrammhöhe zurücksetzen");
+        LanguageService.AllTranslations["fr"].Add("Visual_ChartResize", "Hauteur du graphique (glisser ou ↑/↓, Origine pour réinitialiser)");
+        LanguageService.AllTranslations["fr"].Add("Visual_ChartReset", "Réinitialiser la hauteur");
+        LanguageService.AllTranslations["es"].Add("Visual_ChartResize", "Altura del gráfico (arrastrar o ↑/↓, Inicio para restablecer)");
+        LanguageService.AllTranslations["es"].Add("Visual_ChartReset", "Restablecer altura");
+        LanguageService.AllTranslations["ko"].Add("Visual_ChartResize", "차트 높이 (드래그 또는 ↑/↓, Home으로 초기화)");
+        LanguageService.AllTranslations["ko"].Add("Visual_ChartReset", "차트 높이 초기화");
+        LanguageService.AllTranslations["zh"].Add("Visual_ChartResize", "图表高度（拖动或 ↑/↓，Home 重置）");
+        LanguageService.AllTranslations["zh"].Add("Visual_ChartReset", "重置图表高度");
+        LanguageService.AllTranslations["it"].Add("Visual_ChartResize", "Altezza grafico (trascina o ↑/↓, Home per ripristinare)");
+        LanguageService.AllTranslations["it"].Add("Visual_ChartReset", "Ripristina altezza grafico");
+        LanguageService.AllTranslations["ru"].Add("Visual_ChartResize", "Высота графика (перетащите или ↑/↓, Home для сброса)");
+        LanguageService.AllTranslations["ru"].Add("Visual_ChartReset", "Сбросить высоту графика");
+        LanguageService.AllTranslations["ja"].Add("Visual_ChartResize", "グラフの高さ（ドラッグまたは ↑/↓、Home でリセット）");
+        LanguageService.AllTranslations["ja"].Add("Visual_ChartReset", "グラフの高さをリセット");
+        LanguageService.AllTranslations["pt"].Add("Visual_ChartResize", "Altura do gráfico (arrastar ou ↑/↓, Home para repor)");
+        LanguageService.AllTranslations["pt"].Add("Visual_ChartReset", "Repor altura do gráfico");
+        LanguageService.AllTranslations["tr"].Add("Visual_ChartResize", "Grafik yüksekliği (sürükle veya ↑/↓, Home ile sıfırla)");
+        LanguageService.AllTranslations["tr"].Add("Visual_ChartReset", "Grafik yüksekliğini sıfırla");
+        LanguageService.AllTranslations["ar"].Add("Visual_ChartResize", "ارتفاع الرسم (سحب أو ↑/↓، Home لإعادة الضبط)");
+        LanguageService.AllTranslations["ar"].Add("Visual_ChartReset", "إعادة ضبط ارتفاع الرسم");
+        LanguageService.AllTranslations["hi"].Add("Visual_ChartResize", "चार्ट की ऊँचाई (खींचें या ↑/↓, Home से रीसेट)");
+        LanguageService.AllTranslations["hi"].Add("Visual_ChartReset", "चार्ट की ऊँचाई रीसेट करें");
         static void Add(string language, string hardware, string storage, string wide, string standard, string layout, string glass, string glassDescription, string partialScan, string presentHistory, string sort, string sortName, string sortPlayed, string sortSize, string sortUpdates, string onlyUpdates, string evidenceSummary, string gameHandoff, string domain, string privateProfile, string publicProfile, string coverage, string coverageSummary)
         {
             var catalog = LanguageService.AllTranslations[language];
