@@ -31,6 +31,21 @@ internal sealed class HardwareDashboardLayout
     internal static int HardwareColumnsFor(double width) =>
         !double.IsFinite(width) || width < 420 ? 1 : width < 840 ? 2 : 4;
 
+    internal static int EffectiveHardwareColumns(double width, IEnumerable<string>? hidden) =>
+        Math.Min(HardwareColumnsFor(width), 4 - NormalizeHardwareHidden(hidden).Count);
+
+    // Width changes snap to the existing responsive tracks; they never create a second layout.
+    internal static int SnapHardwareSpan(int columns, double trackWidth, double requestedWidth, int currentSpan)
+    {
+        columns = Math.Clamp(columns, 1, 4);
+        currentSpan = Math.Clamp(currentSpan, 1, columns);
+        if (!double.IsFinite(trackWidth) || trackWidth <= 0 || !double.IsFinite(requestedWidth))
+            return currentSpan;
+        return new[] { 1, Math.Min(2, columns), columns }.Distinct()
+            .OrderBy(span => Math.Abs(requestedWidth - (span * trackWidth + (span - 1) * 12)))
+            .ThenBy(span => span == currentSpan ? 0 : 1).First();
+    }
+
     private static readonly string[] HardwareCardKeys = { "cpu", "gpu", "ram", "disk" };
 
     internal static IReadOnlyList<string> NormalizeWideCards(IEnumerable<string>? saved)
@@ -89,7 +104,7 @@ internal sealed class HardwareDashboardLayout
         if (!double.IsFinite(width) || width <= 0 || grid.Children.Count != 4 ||
             grid.ColumnDefinitions.Count != 7 || grid.RowDefinitions.Count != 7) return;
         var excluded = NormalizeHardwareHidden(hidden);
-        int columns = Math.Min(HardwareColumnsFor(width), HardwareCardKeys.Length - excluded.Count);
+        int columns = EffectiveHardwareColumns(width, excluded);
         var positions = PlanHardwareCards(columns, wide, order, excluded, fullWidth);
         int rows = positions.Max(p => p.Row) + 1;
         var star = new GridLength(1, GridUnitType.Star);
@@ -225,7 +240,7 @@ internal sealed class HardwareDashboardLayout
         grip.GotKeyboardFocus += (_, _) => Label();
         grip.MouseEnter += (_, _) => Label();
         chartGrid.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
-        Grid.SetRow(grip, 2); Grid.SetColumnSpan(grip, 3);
+        Grid.SetRow(grip, 2); Grid.SetColumnSpan(grip, 2);
         chartGrid.Children.Add(grip);
         double dragHeight = 0;
         int originalHeight = 0;
@@ -264,6 +279,95 @@ internal sealed class HardwareDashboardLayout
                 SaveChartHeight(key, null);
                 e.Handled = true;
             }
+        };
+        grip.Unloaded += (_, _) => { if (grip.IsDragging) grip.CancelDrag(); };
+        ConfigureWidthResize(card, key, chartGrid);
+    }
+
+    private void ConfigureWidthResize(FrameworkElement card, string key, Grid chartGrid)
+    {
+        var grip = new Thumb { Height = 14, Cursor = Cursors.SizeWE, Focusable = true };
+        grip.SetResourceReference(FrameworkElement.StyleProperty, "HardwareWidthResizeGripStyle");
+        void Label()
+        {
+            string label = HardwareCardTitle(key) + " · " + LanguageService.T("Visual_WidthResize");
+            grip.ToolTip = label;
+            System.Windows.Automation.AutomationProperties.SetName(grip, label);
+        }
+        Label();
+        grip.GotKeyboardFocus += (_, _) => Label();
+        grip.MouseEnter += (_, _) => Label();
+        Grid.SetRow(grip, 2); Grid.SetColumn(grip, 2);
+        chartGrid.Children.Add(grip);
+
+        HardwareLayout? initial = null;
+        string? theme = null;
+        double gridWidth = 0, pointerX = 0, trackWidth = 0;
+        int originalSpan = 1, previewSpan = 1, columns = 1;
+        HardwareLayoutAction ActionFor(int span, int count) =>
+            span <= 1 ? HardwareLayoutAction.Standard :
+            span == count && count > 2 ? HardwareLayoutAction.FullWidth : HardwareLayoutAction.Wide;
+        void Preview(int span)
+        {
+            if (initial == null) return;
+            var wide = initial.Wide.Where(k => k != key).ToList();
+            var full = initial.FullWidth.Where(k => k != key).ToList();
+            if (span == originalSpan) { wide = initial.Wide.ToList(); full = initial.FullWidth.ToList(); }
+            else if (ActionFor(span, columns) == HardwareLayoutAction.FullWidth) full.Add(key);
+            else if (span > 1) wide.Add(key);
+            ReflowHardwareCards(_grid, gridWidth, wide, initial.Order, initial.Hidden, full);
+        }
+        grip.DragStarted += (_, _) =>
+        {
+            initial = SavedHardwareLayout();
+            theme = ThemeManager.CurrentPair.DisplayName;
+            gridWidth = _grid.ActualWidth;
+            columns = EffectiveHardwareColumns(gridWidth, initial.Hidden);
+            trackWidth = (gridWidth - (columns - 1) * 12) / columns;
+            originalSpan = previewSpan = (Grid.GetColumnSpan(card) + 1) / 2;
+            pointerX = Mouse.GetPosition(_grid).X;
+            if (columns <= 1 || trackWidth <= 0) grip.CancelDrag();
+        };
+        grip.DragDelta += (_, _) =>
+        {
+            if (initial == null || theme != ThemeManager.CurrentPair.DisplayName ||
+                Math.Abs(_grid.ActualWidth - gridWidth) > 1 || !card.IsVisible)
+            { grip.CancelDrag(); return; }
+            double requested = originalSpan * trackWidth + (originalSpan - 1) * 12 +
+                Mouse.GetPosition(_grid).X - pointerX;
+            int next = SnapHardwareSpan(columns, trackWidth, requested, previewSpan);
+            if (next != previewSpan) { previewSpan = next; Preview(next); }
+        };
+        grip.DragCompleted += (_, e) =>
+        {
+            bool commit = !e.Canceled && initial != null && theme == ThemeManager.CurrentPair.DisplayName &&
+                Math.Abs(_grid.ActualWidth - gridWidth) <= 1 && card.IsVisible && previewSpan != originalSpan;
+            initial = null; theme = null;
+            if (commit) ChangeHardwareLayout(key, ActionFor(previewSpan, columns));
+            // Restore persisted layout after cancellation or save failure.
+            RefreshHardwareLayout();
+        };
+        grip.PreviewKeyDown += (_, e) =>
+        {
+            if (e.Key == Key.Escape && grip.IsDragging) { grip.CancelDrag(); e.Handled = true; return; }
+            if (grip.IsDragging) return;
+            if (e.Key == Key.Home)
+            {
+                ChangeHardwareLayout(key, HardwareLayoutAction.Standard);
+                e.Handled = true; return;
+            }
+            if (e.Key != Key.Left && e.Key != Key.Right) return;
+            var layout = SavedHardwareLayout();
+            int available = EffectiveHardwareColumns(_grid.ActualWidth, layout.Hidden);
+            int span = (Grid.GetColumnSpan(card) + 1) / 2;
+            var choices = new[] { 1, Math.Min(2, available), available }.Distinct().ToArray();
+            int index = Array.IndexOf(choices, span);
+            if (index >= 0)
+            {
+                int next = Math.Clamp(index + (e.Key == Key.Right ? 1 : -1), 0, choices.Length - 1);
+                if (next != index) ChangeHardwareLayout(key, ActionFor(choices[next], available));
+            }
+            e.Handled = true;
         };
         grip.Unloaded += (_, _) => { if (grip.IsDragging) grip.CancelDrag(); };
     }

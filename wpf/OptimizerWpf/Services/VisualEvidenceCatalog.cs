@@ -64,6 +64,20 @@ internal static class VisualEvidenceCatalog
         LanguageService.AllTranslations["ar"].Add("Visual_ChartReset", "إعادة ضبط ارتفاع الرسم");
         LanguageService.AllTranslations["hi"].Add("Visual_ChartResize", "चार्ट की ऊँचाई (खींचें या ↑/↓, Home से रीसेट)");
         LanguageService.AllTranslations["hi"].Add("Visual_ChartReset", "चार्ट की ऊँचाई रीसेट करें");
+        LanguageService.AllTranslations["el"].Add("Visual_WidthResize", "Πλάτος πλακιδίου (σύρε ή ←/→, Home για επαναφορά)");
+        LanguageService.AllTranslations["en"].Add("Visual_WidthResize", "Card width (drag or ←/→, Home to reset)");
+        LanguageService.AllTranslations["de"].Add("Visual_WidthResize", "Kartenbreite (ziehen oder ←/→, Pos1 zum Zurücksetzen)");
+        LanguageService.AllTranslations["fr"].Add("Visual_WidthResize", "Largeur de carte (glisser ou ←/→, Origine pour réinitialiser)");
+        LanguageService.AllTranslations["es"].Add("Visual_WidthResize", "Ancho de tarjeta (arrastrar o ←/→, Inicio para restablecer)");
+        LanguageService.AllTranslations["ko"].Add("Visual_WidthResize", "카드 너비 (드래그 또는 ←/→, Home으로 초기화)");
+        LanguageService.AllTranslations["zh"].Add("Visual_WidthResize", "卡片宽度（拖动或 ←/→，Home 重置）");
+        LanguageService.AllTranslations["it"].Add("Visual_WidthResize", "Larghezza scheda (trascina o ←/→, Home per ripristinare)");
+        LanguageService.AllTranslations["ru"].Add("Visual_WidthResize", "Ширина карточки (перетащите или ←/→, Home для сброса)");
+        LanguageService.AllTranslations["ja"].Add("Visual_WidthResize", "カード幅（ドラッグまたは ←/→、Home でリセット）");
+        LanguageService.AllTranslations["pt"].Add("Visual_WidthResize", "Largura do cartão (arrastar ou ←/→, Home para repor)");
+        LanguageService.AllTranslations["tr"].Add("Visual_WidthResize", "Kart genişliği (sürükle veya ←/→, Home ile sıfırla)");
+        LanguageService.AllTranslations["ar"].Add("Visual_WidthResize", "عرض البطاقة (سحب أو ←/→، Home لإعادة الضبط)");
+        LanguageService.AllTranslations["hi"].Add("Visual_WidthResize", "कार्ड की चौड़ाई (खींचें या ←/→, Home से रीसेट)");
         static void Add(string language, string hardware, string storage, string wide, string standard, string layout, string glass, string glassDescription, string partialScan, string presentHistory, string sort, string sortName, string sortPlayed, string sortSize, string sortUpdates, string onlyUpdates, string evidenceSummary, string gameHandoff, string domain, string privateProfile, string publicProfile, string coverage, string coverageSummary)
         {
             var catalog = LanguageService.AllTranslations[language];

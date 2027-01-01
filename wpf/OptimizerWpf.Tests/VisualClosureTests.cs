@@ -221,6 +221,31 @@ public class VisualClosureTests
         Assert.Single(style.Descendants().Where(e => (string?)e.Attribute(x + "Key") == "HardwareChartResizeGripStyle"));
     }
 
+    [Theory]
+    [InlineData(4, 200, 200, 1, 1)]
+    [InlineData(4, 200, 412, 1, 2)]
+    [InlineData(4, 200, 836, 2, 4)]
+    [InlineData(4, 200, 306, 1, 1)]
+    [InlineData(4, 200, 306, 2, 2)]
+    [InlineData(2, 200, 836, 1, 2)]
+    [InlineData(1, 200, 836, 1, 1)]
+    [InlineData(4, 0, 836, 2, 2)]
+    [InlineData(4, 200, double.NaN, 2, 2)]
+    public void HorizontalCardResizeSnapsToExistingTracks(int columns, double trackWidth,
+        double requestedWidth, int currentSpan, int expected) =>
+        Assert.Equal(expected, HardwareDashboardLayout.SnapHardwareSpan(columns, trackWidth, requestedWidth, currentSpan));
+
+    [Fact]
+    public void HiddenCardsReduceAvailableTracksWithoutReintroducingHiddenCards()
+    {
+        Assert.Equal(4, HardwareDashboardLayout.EffectiveHardwareColumns(1200, null));
+        Assert.Equal(3, HardwareDashboardLayout.EffectiveHardwareColumns(1200, new[] { "cpu" }));
+        Assert.Equal(1, HardwareDashboardLayout.EffectiveHardwareColumns(1200, new[] { "cpu", "gpu", "ram" }));
+        var plan = HardwareDashboardLayout.PlanHardwareCards(3, null, hidden: new[] { "cpu" }, fullWidth: new[] { "gpu" });
+        Assert.Equal(3, plan[0].Span);
+        Assert.DoesNotContain(plan, item => item.Key == "cpu");
+    }
+
     [Fact]
     public void FullWidthHardwareCardsPackWithoutOverlapAndRetainLegacyWideSize()
     {

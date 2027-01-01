@@ -59,6 +59,7 @@ namespace OptimizerWpf.Tests
                 Assert.False(string.IsNullOrWhiteSpace(catalog["Visual_CardWide"]));
                 Assert.False(string.IsNullOrWhiteSpace(catalog["Visual_CardFullWidth"]));
                 Assert.False(string.IsNullOrWhiteSpace(catalog["Visual_ChartResize"]));
+                Assert.False(string.IsNullOrWhiteSpace(catalog["Visual_WidthResize"]));
                 Assert.False(string.IsNullOrWhiteSpace(catalog["Visual_ChartReset"]));
                 Assert.False(string.IsNullOrWhiteSpace(catalog["Visual_CardStandard"]));
                 Assert.False(string.IsNullOrWhiteSpace(catalog["Visual_CardLayout"]));
