@@ -101,6 +101,36 @@ public class VisualClosureTests
     public void HealthHeadersKeepActionsBelowLongLabelsAtCompactWidths(double width, bool expected) =>
         Assert.Equal(expected, HealthCheckWindow.CompactHeaderFor(width));
 
+    [Theory]
+    [InlineData(0, true)]
+    [InlineData(320, true)]
+    [InlineData(519, true)]
+    [InlineData(520, false)]
+    [InlineData(1200, false)]
+    public void MaintenanceActionsUseCompactRowsAtNarrowWidths(double width, bool expected) =>
+        Assert.Equal(expected, HealthView.CompactMaintenanceActionFor(width));
+
+    [Fact]
+    public void MaintenanceRowsRetainEveryActionAndWrapItsDescription()
+    {
+        var doc = XDocument.Load(Path.Combine(Root(), "Views", "HealthView.xaml"));
+        var rows = doc.Descendants().Where(e => (string?)e.Attribute("SizeChanged") ==
+            "MaintenanceActionRow_SizeChanged").ToArray();
+        Assert.Equal(8, rows.Length);
+        var handlers = rows.Select(row =>
+        {
+            var action = Assert.Single(row.Elements().Where(e => e.Name.LocalName == "Button"));
+            var description = Assert.Single(row.Elements().Where(e => e.Name.LocalName == "TextBlock"));
+            Assert.Equal("{StaticResource GearWinWrappedActionGlyphTemplate}", (string?)action.Attribute("ContentTemplate"));
+            Assert.Equal("Wrap", (string?)description.Attribute("TextWrapping"));
+            Assert.Equal(2, row.Elements().Single(e => e.Name.LocalName == "Grid.RowDefinitions").Elements().Count());
+            return (string?)action.Attribute("Click");
+        }).ToArray();
+        Assert.Equal(new[] { "BtnSfc_Click", "BtnDismCheckHealth_Click", "BtnDismRestoreHealth_Click",
+            "BtnChkdsk_Click", "BtnRetrim_Click", "BtnFixShortcuts_Click", "BtnWinSxsCleanup_Click",
+            "BtnDotNetVersion_Click" }, handlers);
+    }
+
     [Fact]
     public void HealthCheckPreservesOneBoardAndPlacesCurrentDetailsBeforeOrderedChecklist()
     {

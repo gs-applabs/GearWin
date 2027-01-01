@@ -1,3 +1,7 @@
+## 2027-01-01 — Health maintenance responsive layout
+- Eight existing maintenance actions now stack their descriptions below the original button in narrow cards (under 520 DIP). Wider cards retain the original layout. No changes to actions, safety, providers or approved artwork. Six isolated source checks passed; regression source authored; native build and visual acceptance pending.
+<!-- R5-CONTINUITY {"id":"GW-VISUAL-HEALTH-RESPONSIVE-20270101","baseline":"32e44f23a176592220666dc81fe0ff0f84b17e29","requirements":["GW-01","GW-03","CORE-04","GearWin-UI-ADOPTION"],"existing":"Original eight health maintenance action rows fixed at 280 DIP; wrapped action template and existing handlers preserved","delta":"Responsive stacked action/description below 520 DIP, restore original two columns above; no new action, settings, timer or telemetry","paths":["wpf/OptimizerWpf/Views/HealthView.xaml","wpf/OptimizerWpf/Views/HealthView.xaml.cs","wpf/OptimizerWpf.Tests/VisualClosureTests.cs","ROADMAP.md"],"tests":"6 isolated source checks passed; 6 xUnit cases authored, not executed","limitations":"Native WPF render, all skin/DPI/locales and entire visual roadmap acceptance pending; no release or CI queue"} -->
+
 # GEARWIN 7.1.0 — ΕΝΙΑΙΟ ΜΗΤΡΩΟ ΑΠΑΙΤΗΣΕΩΝ, ROADMAP ΚΑΙ HANDOFF
 
 ## R4.1 maintenance history reconciliation

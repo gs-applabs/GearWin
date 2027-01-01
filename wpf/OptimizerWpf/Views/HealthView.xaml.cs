@@ -61,6 +61,26 @@ namespace OptimizerWpf.Views
             };
         }
 
+        // Keep the original maintenance actions and descriptions, adapting only their layout.
+        // Narrow cards stack the description below its own button; no new action or scan.
+        internal static bool CompactMaintenanceActionFor(double width) =>
+            !double.IsFinite(width) || width < 520;
+
+        private void MaintenanceActionRow_SizeChanged(object sender, SizeChangedEventArgs e)
+        {
+            if (!e.WidthChanged || sender is not Grid grid ||
+                grid.ColumnDefinitions.Count != 2 || grid.RowDefinitions.Count != 2 ||
+                grid.Children.Count != 2 || grid.Children[0] is not Button button ||
+                grid.Children[1] is not TextBlock description) return;
+            bool compact = CompactMaintenanceActionFor(e.NewSize.Width);
+            grid.ColumnDefinitions[0].Width = compact ? new GridLength(1, GridUnitType.Star) : new GridLength(280);
+            grid.ColumnDefinitions[1].Width = compact ? new GridLength(0) : new GridLength(1, GridUnitType.Star);
+            Grid.SetRow(button, 0);
+            Grid.SetColumn(description, compact ? 0 : 1);
+            Grid.SetRow(description, compact ? 1 : 0);
+            description.Margin = compact ? new Thickness(0, 6, 0, 0) : new Thickness(14, 0, 0, 0);
+        }
+
         // Read-only diagnostic entry: route to the existing owner instead of
         // executing SFC/repair/update/cleanup automatically.
         internal static string? DiagnosticRoute(string? symptom) => symptom switch
