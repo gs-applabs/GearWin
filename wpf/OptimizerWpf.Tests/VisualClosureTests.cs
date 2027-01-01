@@ -69,6 +69,7 @@ public class VisualClosureTests
         var startup = File.ReadAllText(Path.Combine(Root(), "App.xaml.cs"));
         Assert.Contains("if (Services.VisualMotion.IsAllowed)", startup);
         Assert.Contains("else ContinueStartup();", startup);
+        Assert.Contains("ShowActivated = main.IsActive", startup);
     }
 
     [Fact]

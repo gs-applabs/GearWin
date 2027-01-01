@@ -330,7 +330,8 @@ public partial class App : Application
             }));
             if (Services.VisualMotion.IsAllowed)
             {
-                var splash = new Views.SplashWindow(main) { Owner = main };
+                // Activate the owned splash only when GearWin already has focus; otherwise leave the foreground app alone.
+                var splash = new Views.SplashWindow(main) { Owner = main, ShowActivated = main.IsActive };
                 splash.Closed += (_, _) => ContinueStartup();
                 splash.Show();
             }
