@@ -390,7 +390,7 @@
                                     <StackPanel Margin="8,6">
                                         <TextBlock Text="{Binding Name}" Style="{StaticResource SubTextStyle}" FontSize="10"/>
                                         <TextBlock Text="{Binding Text, ElementName=TxtFontPreviewText}" FontFamily="{Binding FontFamily}"
-                                                   FontSize="17" Foreground="{DynamicResource TextBrush}" TextTrimming="CharacterEllipsis"/>
+                                                   FontSize="17" Foreground="{DynamicResource TextBrush}" TextTrimming="CharacterEllipsis" ToolTip="{Binding Text, RelativeSource={RelativeSource Self}}"/>
                                     </StackPanel>
                                 </DataTemplate>
                             </ListBox.ItemTemplate>

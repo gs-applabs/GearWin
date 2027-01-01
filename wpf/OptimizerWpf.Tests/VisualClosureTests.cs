@@ -306,6 +306,46 @@ public class VisualClosureTests
         Assert.Single(appearance.Descendants().Where(e => (string?)e.Attribute(x + "Name") == "ChkSignatureGlass"));
     }
 
+    [Theory]
+    [InlineData("AdvancedView.xaml", "BtnWslShutdownAll_Click", "BtnWslUpdate_Click")]
+    [InlineData("AdvancedView.xaml", "BtnEnableAutologon_Click", "BtnDisableAutologon_Click")]
+    [InlineData("GamesMediaView.xaml", "BtnCleanShader_Click", "BtnCleanLauncherCache_Click")]
+    [InlineData("GamesMediaView.xaml", "BtnOpenSound_Click", "BtnOpenMixer_Click")]
+    [InlineData("GamesMediaView.xaml", "BtnOpenCameraPrivacy_Click", "BtnOpenMicPrivacy_Click")]
+    [InlineData("GamesMediaView.xaml", "BtnTestCamera_Click", "BtnTestMic_Click")]
+    public void ActionPairsWrapWithoutChangingOriginalHandlers(string file, string first, string second)
+    {
+        var doc = XDocument.Load(Path.Combine(Root(), "Views", file));
+        XElement Find(string handler) => Assert.Single(doc.Descendants().Where(e => (string?)e.Attribute("Click") == handler));
+        var a = Find(first); var b = Find(second);
+        Assert.Same(a.Parent, b.Parent);
+        Assert.Equal("WrapPanel", a.Parent!.Name.LocalName);
+        Assert.Null(a.Attribute("Width"));
+        Assert.Null(b.Attribute("Width"));
+    }
+
+    [Fact]
+    public void FirewallRuleIdentityIsReadableBeforeToggling()
+    {
+        var doc = XDocument.Load(Path.Combine(Root(), "Views", "NetworkView.xaml"));
+        var run = Assert.Single(doc.Descendants().Where(e => (string?)e.Attribute("Text") == "{Binding Rule.DisplayName, Mode=OneWay}"));
+        var label = run.Parent!;
+        Assert.Equal("Wrap", (string?)label.Attribute("TextWrapping"));
+        Assert.NotNull(label.Attribute("ToolTip"));
+        Assert.Contains(label.Parent!.Elements(), e => (string?)e.Attribute("Click") == "ToggleFirewallRule_Click");
+    }
+
+    [Theory]
+    [InlineData("AdvancedView.xaml", "{Binding FriendlyName}")]
+    [InlineData("GamesMediaView.xaml", "{Binding Name}")]
+    public void TrimmedInventoryNamesExposeFullLabel(string file, string binding)
+    {
+        var doc = XDocument.Load(Path.Combine(Root(), "Views", file));
+        Assert.Contains(doc.Descendants(), e => (string?)e.Attribute("Text") == binding &&
+            (string?)e.Attribute("TextTrimming") == "CharacterEllipsis" &&
+            (string?)e.Attribute("ToolTip") == binding);
+    }
+
     [Fact]
     public void SharedSurfacesUseThemeTokensInsteadOfHardcodedRadius()
     {

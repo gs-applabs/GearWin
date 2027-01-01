@@ -126,7 +126,7 @@
                                     <DataTemplate>
                                         <Grid Margin="6,4">
                                             <Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
-                                            <TextBlock Grid.Column="0" Text="{Binding FriendlyName}" Foreground="{DynamicResource TextBrush}" TextTrimming="CharacterEllipsis"/>
+                                            <TextBlock Grid.Column="0" Text="{Binding FriendlyName}" Foreground="{DynamicResource TextBrush}" TextTrimming="CharacterEllipsis" ToolTip="{Binding FriendlyName}"/>
                                             <TextBlock Grid.Column="1" Text="{Binding LastConnected}" Style="{StaticResource SubTextStyle}" FontSize="11"/>
                                         </Grid>
                                     </DataTemplate>
@@ -184,10 +184,10 @@
                             </ItemsControl>
                         </ScrollViewer>
                     </Border>
-                    <StackPanel Orientation="Horizontal">
-                        <Button views:HeaderGlyphIcon.ActionKind="Cancel" x:Name="BtnWslShutdownAll" Content="{tr:Tr Wsl_ShutdownAllButton}" Style="{StaticResource FlatButtonStyle}" Padding="16,6" Margin="0,0,10,0" Click="BtnWslShutdownAll_Click"/>
-                        <Button views:HeaderGlyphIcon.ActionKind="Refresh" x:Name="BtnWslUpdate" Content="{tr:Tr Wsl_UpdateButton}" Style="{StaticResource FlatButtonStyle}" Padding="16,6" Click="BtnWslUpdate_Click"/>
-                    </StackPanel>
+                    <WrapPanel>
+                        <Button views:HeaderGlyphIcon.ActionKind="Cancel" x:Name="BtnWslShutdownAll" Content="{tr:Tr Wsl_ShutdownAllButton}" Style="{StaticResource FlatButtonStyle}" Padding="16,6" Margin="0,0,10,6" Click="BtnWslShutdownAll_Click"/>
+                        <Button views:HeaderGlyphIcon.ActionKind="Refresh" x:Name="BtnWslUpdate" Content="{tr:Tr Wsl_UpdateButton}" Style="{StaticResource FlatButtonStyle}" Padding="16,6" Click="BtnWslUpdate_Click" Margin="0,0,0,6"/>
+                    </WrapPanel>
                     <TextBlock x:Name="TxtWslStatus" Style="{StaticResource SubTextStyle}" TextWrapping="Wrap" Margin="0,6,0,0"/>
                 </StackPanel>
             </Border>
@@ -291,10 +291,10 @@
                     </Grid>
                     <TextBlock Text="{tr:Tr Advanced_AutologonWarning}" Style="{StaticResource SubTextStyle}" Foreground="#FFE53935" TextWrapping="Wrap" Margin="0,0,0,10"/>
                     <TextBlock x:Name="TxtAutologonStatus" Style="{StaticResource SubTextStyle}" Margin="0,0,0,10"/>
-                    <StackPanel Orientation="Horizontal">
-                        <Button views:HeaderGlyphIcon.ActionKind="Key" Content="Microsoft Sysinternals Autologon" Style="{StaticResource AccentButtonStyle}" MinWidth="200" Padding="12,8" Margin="0,0,10,0" Click="BtnEnableAutologon_Click"/>
-                        <Button views:HeaderGlyphIcon.ActionKind="Cancel" Content="{tr:Tr Advanced_AutologonDisable}" Style="{StaticResource FlatButtonStyle}" Width="200" Click="BtnDisableAutologon_Click"/>
-                    </StackPanel>
+                    <WrapPanel>
+                        <Button views:HeaderGlyphIcon.ActionKind="Key" Content="Microsoft Sysinternals Autologon" Style="{StaticResource AccentButtonStyle}" MinWidth="200" Padding="12,8" Margin="0,0,10,6" Click="BtnEnableAutologon_Click"/>
+                        <Button views:HeaderGlyphIcon.ActionKind="Cancel" Content="{tr:Tr Advanced_AutologonDisable}" Style="{StaticResource FlatButtonStyle}" MinWidth="200" Click="BtnDisableAutologon_Click" Margin="0,0,0,6"/>
+                    </WrapPanel>
                 </StackPanel>
             </Border>
 

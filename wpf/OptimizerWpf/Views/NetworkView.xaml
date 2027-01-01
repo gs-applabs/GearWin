@@ -58,7 +58,7 @@
                                             <ColumnDefinition Width="Auto"/>
                                             <ColumnDefinition Width="Auto"/>
                                         </Grid.ColumnDefinitions>
-                                        <TextBlock Grid.Column="0" Foreground="{DynamicResource TextBrush}" TextTrimming="CharacterEllipsis">
+                                        <TextBlock Grid.Column="0" Foreground="{DynamicResource TextBrush}" TextTrimming="CharacterEllipsis" ToolTip="{Binding Text, RelativeSource={RelativeSource Self}}">
                                             <Run Text="{Binding ProcessName, Mode=OneWay}"/>
                                             <Run Text=" (PID "/><Run Text="{Binding Pid, Mode=OneWay}"/><Run Text=")"/>
                                         </TextBlock>
@@ -187,7 +187,7 @@
                                 <DataTemplate>
                                     <Grid Margin="6,4">
                                         <Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
-                                        <TextBlock Grid.Column="0" Foreground="{DynamicResource TextBrush}" TextTrimming="CharacterEllipsis">
+                                        <TextBlock Grid.Column="0" Foreground="{DynamicResource TextBrush}" TextWrapping="Wrap" Margin="0,0,8,0" ToolTip="{Binding Text, RelativeSource={RelativeSource Self}}">
                                             <Run Text="{Binding Rule.DisplayName, Mode=OneWay}"/>
                                             <Run Text=" ("/><Run Text="{Binding Rule.Direction, Mode=OneWay}"/><Run Text="/"/><Run Text="{Binding Rule.Action, Mode=OneWay}"/><Run Text=")"/>
                                         </TextBlock>

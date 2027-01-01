@@ -433,12 +433,12 @@
                         <TextBlock VerticalAlignment="Center" TextWrapping="Wrap" Grid.Column="1" Text="{tr:Tr Games_ShaderTitle}" Style="{StaticResource CardTitleStyle}"/>
                     </Grid>
                     <TextBlock Text="{tr:Tr Games_ShaderDesc}" Style="{StaticResource SubTextStyle}" TextWrapping="Wrap" Margin="0,0,0,10"/>
-                    <StackPanel Orientation="Horizontal">
-                        <Button views:HeaderGlyphIcon.ActionKind="Broom" x:Name="BtnCleanShader" Content="{tr:Tr Games_ShaderClean}" Style="{StaticResource FlatButtonStyle}" Padding="16,7" Margin="0,0,8,0" Click="BtnCleanShader_Click"/>
+                    <WrapPanel>
+                        <Button views:HeaderGlyphIcon.ActionKind="Broom" x:Name="BtnCleanShader" Content="{tr:Tr Games_ShaderClean}" Style="{StaticResource FlatButtonStyle}" Padding="16,7" Margin="0,0,8,6" Click="BtnCleanShader_Click"/>
                         <!-- Πρόταση χρήστη: "καθαρισμός cache launcher" - sibling του Shader Cache, ίδιο
                              "ασφαλές να διαγραφεί/ξαναφτιάχνεται μόνο του" θέμα. -->
-                        <Button views:HeaderGlyphIcon.ActionKind="Broom" x:Name="BtnCleanLauncherCache" Content="{tr:Tr Games_LauncherCacheClean}" Style="{StaticResource FlatButtonStyle}" Padding="16,7" Click="BtnCleanLauncherCache_Click"/>
-                    </StackPanel>
+                        <Button views:HeaderGlyphIcon.ActionKind="Broom" x:Name="BtnCleanLauncherCache" Content="{tr:Tr Games_LauncherCacheClean}" Style="{StaticResource FlatButtonStyle}" Padding="16,7" Click="BtnCleanLauncherCache_Click" Margin="0,0,0,6"/>
+                    </WrapPanel>
                     <TextBlock x:Name="TxtShaderStatus" Style="{StaticResource SubTextStyle}" TextWrapping="Wrap" Margin="0,8,0,0"/>
                 </StackPanel>
             </Border>
@@ -514,10 +514,10 @@
                     <ItemsControl x:Name="ListRecording"><ItemsControl.ItemTemplate><DataTemplate>
                         <TextBlock Text="{Binding}" Style="{StaticResource SubTextStyle}" TextWrapping="Wrap" Margin="0,0,0,2"/>
                     </DataTemplate></ItemsControl.ItemTemplate></ItemsControl>
-                    <StackPanel Orientation="Horizontal" Margin="0,12,0,0">
-                        <Button views:HeaderGlyphIcon.ActionKind="Gear" Content="{tr:Tr Media_OpenSound}" Style="{StaticResource FlatButtonStyle}" Padding="16,6" Margin="0,0,8,0" Click="BtnOpenSound_Click"/>
-                        <Button views:HeaderGlyphIcon.ActionKind="Gear" Content="{tr:Tr Media_OpenMixer}" Style="{StaticResource FlatButtonStyle}" Padding="16,6" Click="BtnOpenMixer_Click"/>
-                    </StackPanel>
+                    <WrapPanel Margin="0,12,0,0">
+                        <Button views:HeaderGlyphIcon.ActionKind="Gear" Content="{tr:Tr Media_OpenSound}" Style="{StaticResource FlatButtonStyle}" Padding="16,6" Margin="0,0,8,6" Click="BtnOpenSound_Click"/>
+                        <Button views:HeaderGlyphIcon.ActionKind="Gear" Content="{tr:Tr Media_OpenMixer}" Style="{StaticResource FlatButtonStyle}" Padding="16,6" Click="BtnOpenMixer_Click" Margin="0,0,0,6"/>
+                    </WrapPanel>
                 </StackPanel>
             </Border>
 
@@ -540,18 +540,18 @@
                     <ItemsControl x:Name="ListMicAccess"><ItemsControl.ItemTemplate><DataTemplate>
                         <TextBlock Text="{Binding}" Style="{StaticResource SubTextStyle}" TextWrapping="Wrap" Margin="0,0,0,2"/>
                     </DataTemplate></ItemsControl.ItemTemplate></ItemsControl>
-                    <StackPanel Orientation="Horizontal" Margin="0,12,0,0">
-                        <Button views:HeaderGlyphIcon.ActionKind="Shield" Content="{tr:Tr Media_OpenCameraPrivacy}" Style="{StaticResource FlatButtonStyle}" Padding="16,6" Margin="0,0,8,0" Click="BtnOpenCameraPrivacy_Click"/>
-                        <Button views:HeaderGlyphIcon.ActionKind="Shield" Content="{tr:Tr Media_OpenMicPrivacy}" Style="{StaticResource FlatButtonStyle}" Padding="16,6" Click="BtnOpenMicPrivacy_Click"/>
-                    </StackPanel>
+                    <WrapPanel Margin="0,12,0,0">
+                        <Button views:HeaderGlyphIcon.ActionKind="Shield" Content="{tr:Tr Media_OpenCameraPrivacy}" Style="{StaticResource FlatButtonStyle}" Padding="16,6" Margin="0,0,8,6" Click="BtnOpenCameraPrivacy_Click"/>
+                        <Button views:HeaderGlyphIcon.ActionKind="Shield" Content="{tr:Tr Media_OpenMicPrivacy}" Style="{StaticResource FlatButtonStyle}" Padding="16,6" Click="BtnOpenMicPrivacy_Click" Margin="0,0,0,6"/>
+                    </WrapPanel>
                     <!-- Πρόταση χρήστη: "ζωντανή δοκιμή μικροφώνου/κάμερας" - αντί να χτίσουμε δική μας
                          λήψη ήχου/εικόνας (ρίσκο, μη επαληθεύσιμο εδώ), ανοίγει τα ΗΔΗ υπάρχοντα, πραγματικά
                          εργαλεία δοκιμής των Windows (εφαρμογή Κάμερα + το VU-meter δοκιμής μικροφώνου
                          στο Πίνακας Ελέγχου > Ήχος). -->
-                    <StackPanel Orientation="Horizontal" Margin="0,8,0,0">
-                        <Button views:HeaderGlyphIcon.ActionKind="Play" Content="{tr:Tr Media_TestCamera}" Style="{StaticResource FlatButtonStyle}" Padding="16,6" MinWidth="160" Margin="0,0,8,0" Click="BtnTestCamera_Click"/>
-                        <Button views:HeaderGlyphIcon.ActionKind="Play" Content="{tr:Tr Media_TestMic}" Style="{StaticResource FlatButtonStyle}" Padding="16,6" MinWidth="160" Click="BtnTestMic_Click"/>
-                    </StackPanel>
+                    <WrapPanel Margin="0,8,0,0">
+                        <Button views:HeaderGlyphIcon.ActionKind="Play" Content="{tr:Tr Media_TestCamera}" Style="{StaticResource FlatButtonStyle}" Padding="16,6" MinWidth="160" Margin="0,0,8,6" Click="BtnTestCamera_Click"/>
+                        <Button views:HeaderGlyphIcon.ActionKind="Play" Content="{tr:Tr Media_TestMic}" Style="{StaticResource FlatButtonStyle}" Padding="16,6" MinWidth="160" Click="BtnTestMic_Click" Margin="0,0,0,6"/>
+                    </WrapPanel>
                 </StackPanel>
             </Border>
 
@@ -585,7 +585,7 @@
                             <DataTemplate>
                                 <Border Style="{StaticResource GearWinInsetPanelStyle}" Margin="0,0,10,10" Padding="10,8">
                                     <StackPanel>
-                                        <TextBlock Text="{Binding Name}" Foreground="{DynamicResource TextBrush}" TextTrimming="CharacterEllipsis"/>
+                                        <TextBlock Text="{Binding Name}" Foreground="{DynamicResource TextBrush}" TextTrimming="CharacterEllipsis" ToolTip="{Binding Name}"/>
                                         <Grid Margin="0,4,0,0">
                                             <Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
                                             <TextBlock Text="{Binding Status}" Foreground="{Binding StatusBrush}" VerticalAlignment="Center" FontSize="11"/>
