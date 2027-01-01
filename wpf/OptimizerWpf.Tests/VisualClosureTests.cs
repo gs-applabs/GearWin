@@ -73,6 +73,59 @@ public class VisualClosureTests
     }
 
     [Fact]
+    public void BloatwareActionsDoNotConsumeTheIdentityColumn()
+    {
+        var doc = XDocument.Load(Path.Combine(Root(), "Views", "BloatwareView.xaml"));
+        XElement Action(string handler) => Assert.Single(doc.Descendants().Where(e => (string?)e.Attribute("Click") == handler));
+        var install = Action("BtnBuiltinInstall_Click");
+        Assert.Same(install.Parent, Action("BtnBuiltinRemove_Click").Parent);
+        Assert.Equal("WrapPanel", install.Parent!.Name.LocalName);
+        var recommended = Action("BtnRecommendedToggle_Click");
+        Assert.Equal("1", (string?)recommended.Attribute("Grid.Row"));
+        Assert.Equal("2", (string?)recommended.Attribute("Grid.ColumnSpan"));
+        Assert.Equal("{Binding CanToggle}", (string?)recommended.Attribute("IsEnabled"));
+        var remove = Action("BtnDeepUninstall_Click");
+        Assert.Equal("1", (string?)remove.Attribute("Grid.Row"));
+        Assert.Equal("{Binding CanRemove}", (string?)remove.Attribute("IsEnabled"));
+        Assert.Equal("{Binding App.DisplayName}", (string?)remove.Attribute("AutomationProperties.HelpText"));
+        Assert.Contains(doc.Descendants(), e => (string?)e.Attribute("Text") == "{Binding App.WingetId}" &&
+            (string?)e.Attribute("TextWrapping") == "Wrap");
+    }
+
+    [Fact]
+    public void UwpIdentityGetsProportionalSpaceAndKeepsGuardedSelection()
+    {
+        var doc = XDocument.Load(Path.Combine(Root(), "Views", "UwpAppManagerWindow.xaml"));
+        var columnGroups = doc.Descendants().Where(e => e.Name.LocalName == "Grid.ColumnDefinitions" &&
+            e.Elements().Any(c => (string?)c.Attribute("Width") == "3*")).ToArray();
+        Assert.Equal(2, columnGroups.Length);
+        Assert.All(columnGroups, columns => Assert.Equal(2, columns.Elements().Count(c => (string?)c.Attribute("Width") == "1.25*")));
+        Assert.Contains(doc.Descendants(), e => (string?)e.Attribute("Text") == "{Binding PackageName, Mode=OneTime}" &&
+            (string?)e.Attribute("TextWrapping") == "Wrap");
+        var selection = Assert.Single(doc.Descendants().Where(e => (string?)e.Attribute("IsEnabled") == "{Binding CanSelect, Mode=OneTime}"));
+        Assert.Equal("{Binding Selected, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}", (string?)selection.Attribute("IsChecked"));
+        Assert.DoesNotContain(doc.Descendants(), e => (string?)e.Attribute("AutomationProperties.Name") == "{tr:Tr Sys_BatteryStatus}");
+    }
+
+    [Fact]
+    public void UpdateActionStripWrapsBelowExistingFilters()
+    {
+        var doc = XDocument.Load(Path.Combine(Root(), "Views", "OptimizationView.xaml"));
+        XNamespace x = "http://schemas.microsoft.com/winfx/2006/xaml";
+        XElement Named(string name) => Assert.Single(doc.Descendants().Where(e => (string?)e.Attribute(x + "Name") == name));
+        var filters = Named("PanelUpdateFilters");
+        var upgrade = Named("BtnUpgradeSelected");
+        var store = Named("BtnCheckMsStore");
+        Assert.Same(upgrade.Parent, store.Parent);
+        Assert.Equal("WrapPanel", upgrade.Parent!.Name.LocalName);
+        Assert.Equal("1", (string?)upgrade.Parent.Attribute("Grid.Row"));
+        Assert.Same(filters.Parent, upgrade.Parent.Parent);
+        Assert.Equal("BtnUpgradeSelected_Click", (string?)upgrade.Attribute("Click"));
+        Assert.Equal("BtnCheckMsStore_Click", (string?)store.Attribute("Click"));
+        Assert.Equal("218", (string?)Named("UpdateDialHost").Attribute("Width"));
+    }
+
+    [Fact]
     public void GameGalleryLabelsUseThemeForegroundAndBoundedHeaderWrapping()
     {
         var doc = XDocument.Load(Path.Combine(Root(), "Views", "GamesMediaView.xaml"));

@@ -44,7 +44,7 @@
    <Button x:Name="BtnScan" Grid.Column="1" views:HeaderGlyphIcon.ActionKind="Scan" Content="{tr:Tr Scan}" Style="{StaticResource AccentButtonStyle}" MinWidth="100" Click="BtnScan_Click"/>
   </Grid>
   <WrapPanel Grid.Row="2" Margin="0,0,0,8">
-   <ComboBox x:Name="ReviewFilter" SelectedIndex="0" MinWidth="125" Margin="0,2,8,2" SelectionChanged="FilterChanged" AutomationProperties.Name="{tr:Tr Sys_BatteryStatus}">
+   <ComboBox x:Name="ReviewFilter" SelectedIndex="0" MinWidth="125" Margin="0,2,8,2" SelectionChanged="FilterChanged" AutomationProperties.Name="{tr:Tr Uwp_Review}">
     <ComboBoxItem Content="{tr:Tr Opt_FilterAll}"/><ComboBoxItem Content="{tr:Tr Uwp_Review}"/><ComboBoxItem Content="{tr:Tr Uwp_Protected}"/>
    </ComboBox>
    <ComboBox x:Name="CategoryFilter" SelectedIndex="0" MinWidth="125" Margin="0,2,8,2" SelectionChanged="FilterChanged" AutomationProperties.Name="{tr:Tr Blt_Category}">
@@ -61,24 +61,24 @@
     VerticalAlignment="Center" Margin="0,4,12,4" Checked="FilterChanged" Unchecked="FilterChanged"/>
    <Button x:Name="BtnSelect" Content="{tr:Tr Uwp_SelectSuggested}" Style="{StaticResource FlatButtonStyle}" Click="SelectSuggested_Click" Margin="0,2,8,2"/>
    <Button x:Name="BtnClear" Content="{tr:Tr Uwp_ClearSelection}" Style="{StaticResource FlatButtonStyle}" Click="ClearSelection_Click" Margin="0,2,8,2"/>
-   <TextBlock x:Name="TxtSelected" Foreground="{DynamicResource TextBrush}" VerticalAlignment="Center" Margin="4"/>
+   <TextBlock x:Name="TxtSelected" TextWrapping="Wrap" AutomationProperties.LiveSetting="Polite" Foreground="{DynamicResource TextBrush}" VerticalAlignment="Center" Margin="4"/>
    <TextBlock x:Name="TxtHiddenSelected" Foreground="{DynamicResource TextBrush}" TextWrapping="Wrap" Visibility="Collapsed" VerticalAlignment="Center" Margin="4" AutomationProperties.LiveSetting="Polite"/>
   </WrapPanel>
   <Border Grid.Row="3" Background="{DynamicResource CardBgBrush}" BorderBrush="{DynamicResource CardBorderBrush}" BorderThickness="1" CornerRadius="{DynamicResource AppCornerRadius}" Padding="4">
    <Grid>
     <Grid.RowDefinitions><RowDefinition Height="Auto"/><RowDefinition Height="*"/></Grid.RowDefinitions>
     <Grid Margin="7,5,20,5">
-     <Grid.ColumnDefinitions><ColumnDefinition Width="70"/><ColumnDefinition Width="*"/><ColumnDefinition Width="145"/><ColumnDefinition Width="145"/></Grid.ColumnDefinitions>
+     <Grid.ColumnDefinitions><ColumnDefinition Width="70"/><ColumnDefinition Width="3*"/><ColumnDefinition Width="1.25*"/><ColumnDefinition Width="1.25*"/></Grid.ColumnDefinitions>
      <Button Grid.Column="1" Tag="Title" Click="Sort_Click" Style="{StaticResource FlatButtonStyle}" Padding="4,3" HorizontalContentAlignment="Stretch"><TextBlock Text="{tr:Tr Uwp_AppTitle}" TextWrapping="Wrap" FontWeight="SemiBold"/></Button>
      <Button Grid.Column="2" Tag="VersionSort" Click="Sort_Click" Style="{StaticResource FlatButtonStyle}" Padding="4,3"><TextBlock Text="{tr:Tr Uwp_Version}" TextWrapping="Wrap"/></Button>
-     <Button Grid.Column="3" Tag="ReviewLabel" Click="Sort_Click" Style="{StaticResource FlatButtonStyle}" Padding="4,3"><TextBlock Text="{tr:Tr Sys_BatteryStatus}" TextWrapping="Wrap"/></Button>
+     <Button Grid.Column="3" Tag="ReviewLabel" Click="Sort_Click" Style="{StaticResource FlatButtonStyle}" Padding="4,3"><TextBlock Text="{tr:Tr Uwp_Review}" TextWrapping="Wrap"/></Button>
     </Grid>
     <ListBox Grid.Row="1" x:Name="ListApps" SelectionChanged="RecoverySelection_Changed" Style="{StaticResource VirtualizedListStyle}" ScrollViewer.VerticalScrollBarVisibility="Visible" ScrollViewer.HorizontalScrollBarVisibility="Disabled">
      <ListBox.ItemTemplate>
       <DataTemplate>
        <Border BorderBrush="{DynamicResource CardBorderBrush}" BorderThickness="0,0,0,1" Padding="7,7">
         <Grid>
-         <Grid.ColumnDefinitions><ColumnDefinition Width="30"/><ColumnDefinition Width="40"/><ColumnDefinition Width="*"/><ColumnDefinition Width="145"/><ColumnDefinition Width="145"/></Grid.ColumnDefinitions>
+         <Grid.ColumnDefinitions><ColumnDefinition Width="30"/><ColumnDefinition Width="40"/><ColumnDefinition Width="3*"/><ColumnDefinition Width="1.25*"/><ColumnDefinition Width="1.25*"/></Grid.ColumnDefinitions>
          <CheckBox IsChecked="{Binding Selected, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}" IsEnabled="{Binding CanSelect, Mode=OneTime}"
           AutomationProperties.Name="{Binding Title, Mode=OneTime}" VerticalAlignment="Center"/>
          <Grid Grid.Column="1" Width="32" Height="32" VerticalAlignment="Center" Margin="0,0,8,0">
@@ -86,8 +86,8 @@
           <Image Source="{Binding Icon, Mode=OneTime}" Stretch="Uniform"/>
          </Grid>
          <StackPanel Grid.Column="2" Margin="0,0,8,0" VerticalAlignment="Center" ToolTip="{Binding Identity, Mode=OneTime}">
-          <TextBlock Text="{Binding Title, Mode=OneTime}" FontWeight="SemiBold" Foreground="{DynamicResource TextBrush}" TextTrimming="CharacterEllipsis" ToolTip="{Binding Title, Mode=OneTime}"/>
-          <TextBlock Text="{Binding PackageName, Mode=OneTime}" Style="{StaticResource SubTextStyle}" TextTrimming="CharacterEllipsis"/>
+          <TextBlock Text="{Binding Title, Mode=OneTime}" FontWeight="SemiBold" Foreground="{DynamicResource TextBrush}" TextWrapping="Wrap" ToolTip="{Binding Title, Mode=OneTime}"/>
+          <TextBlock Text="{Binding PackageName, Mode=OneTime}" Style="{StaticResource SubTextStyle}" TextWrapping="Wrap" ToolTip="{Binding PackageName, Mode=OneTime}"/>
           <TextBlock Text="{Binding Reason, Mode=OneTime}" Style="{StaticResource SubTextStyle}" TextWrapping="Wrap" Margin="0,3,0,0"/>
           <TextBlock Text="{Binding Recovery, Mode=OneTime}" Style="{StaticResource SubTextStyle}" TextWrapping="Wrap"/>
          </StackPanel>
@@ -101,8 +101,8 @@
    </Grid>
   </Border>
   <StackPanel Grid.Row="4" Margin="0,8,0,0">
-   <ProgressBar x:Name="Progress" Height="5" Visibility="Collapsed"/>
-   <TextBlock x:Name="TxtStatus" Text="{tr:Tr Uwp_ScanPrompt}" Style="{StaticResource SubTextStyle}" TextWrapping="Wrap" Margin="0,6,0,0"/>
+   <ProgressBar x:Name="Progress" Height="5" Visibility="Collapsed" SnapsToDevicePixels="True" Background="{DynamicResource CardBorderBrush}" Foreground="{DynamicResource AccentBrush}" AutomationProperties.Name="{tr:Tr Uwp_Title}"/>
+   <TextBlock x:Name="TxtStatus" AutomationProperties.LiveSetting="Polite" Text="{tr:Tr Uwp_ScanPrompt}" Style="{StaticResource SubTextStyle}" TextWrapping="Wrap" Margin="0,6,0,0"/>
   </StackPanel>
   <WrapPanel Grid.Row="5" HorizontalAlignment="Right" Margin="0,10,0,0">
    <Button x:Name="BtnStoreSearch" views:HeaderGlyphIcon.ActionKind="Search" Content="{tr:Tr Blt_StoreSearch}" Style="{StaticResource FlatButtonStyle}" Click="StoreSearch_Click" Margin="0,2,8,2" IsEnabled="False"/>

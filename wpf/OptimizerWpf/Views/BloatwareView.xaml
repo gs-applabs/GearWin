@@ -70,16 +70,17 @@
                     <ItemsControl x:Name="ListBuiltin">
                         <ItemsControl.ItemTemplate>
                             <DataTemplate>
-                                <Grid Margin="0,0,0,8">
-                                    <Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="Auto"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
-                                    <TextBlock Grid.Column="0" Text="{Binding Name}" Foreground="{DynamicResource TextBrush}" VerticalAlignment="Center"/>
-                                    <Button local:HeaderGlyphIcon.ActionKind="Download" Grid.Column="1" Content="{tr:Tr Install}" Style="{StaticResource AccentButtonStyle}" Width="120" Margin="0,0,8,0" Click="BtnBuiltinInstall_Click" Tag="{Binding}"/>
-                                    <Button local:HeaderGlyphIcon.ActionKind="Trash" Grid.Column="2" Content="{tr:Tr Remove}" Style="{StaticResource FlatButtonStyle}" Width="120" Click="BtnBuiltinRemove_Click" Tag="{Binding}"/>
-                                </Grid>
+                                <StackPanel Margin="0,0,0,8">
+                                    <TextBlock Text="{Binding Name}" Foreground="{DynamicResource TextBrush}" FontWeight="SemiBold" TextWrapping="Wrap" Margin="0,0,0,6"/>
+                                    <WrapPanel>
+                                        <Button local:HeaderGlyphIcon.ActionKind="Download" Content="{tr:Tr Install}" Style="{StaticResource AccentButtonStyle}" ContentTemplate="{StaticResource GearWinWrappedActionGlyphTemplate}" MinWidth="100" MaxWidth="180" Margin="0,0,8,6" Click="BtnBuiltinInstall_Click" Tag="{Binding}" AutomationProperties.HelpText="{Binding Name}"/>
+                                        <Button local:HeaderGlyphIcon.ActionKind="Trash" Content="{tr:Tr Remove}" Style="{StaticResource FlatButtonStyle}" ContentTemplate="{StaticResource GearWinWrappedActionGlyphTemplate}" MinWidth="100" MaxWidth="180" Margin="0,0,0,6" Click="BtnBuiltinRemove_Click" Tag="{Binding}" AutomationProperties.HelpText="{Binding Name}"/>
+                                    </WrapPanel>
+                                </StackPanel>
                             </DataTemplate>
                         </ItemsControl.ItemTemplate>
                     </ItemsControl>
-                    <TextBlock x:Name="TxtBuiltinStatus" Style="{StaticResource SubTextStyle}" Margin="0,4,0,0"/>
+                    <TextBlock x:Name="TxtBuiltinStatus" Style="{StaticResource SubTextStyle}" TextWrapping="Wrap" AutomationProperties.LiveSetting="Polite" Margin="0,4,0,0"/>
                     </StackPanel>
                 </Expander>
             </Border>
@@ -119,7 +120,7 @@
                                     <DataTemplate>
                                         <Grid Margin="6,4">
                                             <Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
-                                            <TextBlock Grid.Column="0" Text="{Binding DisplayName}" Foreground="{DynamicResource TextBrush}"/>
+                                            <TextBlock Grid.Column="0" Text="{Binding DisplayName}" Foreground="{DynamicResource TextBrush}" TextWrapping="Wrap" Margin="0,0,8,0" ToolTip="{Binding DisplayName}"/>
                                             <ToggleButton Grid.Column="1" IsChecked="{Binding IsEnabled}" IsEnabled="{Binding CanChange}" Style="{StaticResource ToggleSwitchStyle}" Click="ToggleAllFeature_Click" Tag="{Binding}" AutomationProperties.Name="{Binding DisplayName}"/>
                                         </Grid>
                                     </DataTemplate>
@@ -141,7 +142,7 @@
                     </Expander.Header>
                     <StackPanel Margin="0,10,0,0">
                     <Button local:HeaderGlyphIcon.ActionKind="Refresh" Content="{tr:Tr Bloatware_RefreshList}" Style="{StaticResource FlatButtonStyle}" Padding="16,4" MinWidth="170" Click="BtnRefreshRecommended_Click" HorizontalAlignment="Right"/>
-                    <TextBlock x:Name="TxtRecommendedStatus" Style="{StaticResource SubTextStyle}" Margin="0,0,0,8"/>
+                    <TextBlock x:Name="TxtRecommendedStatus" Style="{StaticResource SubTextStyle}" TextWrapping="Wrap" AutomationProperties.LiveSetting="Polite" Margin="0,0,0,8"/>
                     <!-- Πρόταση βελτίωσης που εγκρίθηκε ("κάνε τα όλα") - πεδίο αναζήτησης, η λίστα θα
                          μεγαλώνει με τον καιρό. -->
                     <TextBox x:Name="TxtRecommendedSearch" Height="32" Padding="8,4" VerticalContentAlignment="Center" Margin="0,0,0,8"
@@ -187,7 +188,8 @@
                             <DataTemplate>
                                 <Border Style="{StaticResource GearWinInsetPanelStyle}" Width="{Binding ActualWidth, RelativeSource={RelativeSource AncestorType=ItemsControl}, Converter={StaticResource BloatwareTileWidth}}" Padding="10" Margin="0,0,6,6">
                                 <Grid>
-                                    <Grid.ColumnDefinitions><ColumnDefinition Width="Auto"/><ColumnDefinition Width="*"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
+                                    <Grid.ColumnDefinitions><ColumnDefinition Width="Auto"/><ColumnDefinition Width="*"/></Grid.ColumnDefinitions>
+                                    <Grid.RowDefinitions><RowDefinition Height="Auto"/><RowDefinition Height="Auto"/></Grid.RowDefinitions>
                                     <!-- Ρητό αίτημα χρήστη: πραγματικό λογότυπο όπου είναι διαθέσιμο (ήδη
                                          εγκατεστημένες εφαρμογές μόνο - βλ. RecommendedAppRow.Icon) - γενικό
                                          εικονίδιο πακέτου από πίσω για τις υπόλοιπες. -->
@@ -197,10 +199,10 @@
                                     </Grid>
                                     <StackPanel Grid.Column="1" VerticalAlignment="Center" Margin="0,0,8,0">
                                         <TextBlock Text="{Binding App.Title}" Foreground="{DynamicResource CardTitleTextBrush}" FontWeight="SemiBold" TextWrapping="Wrap" ToolTip="{Binding App.Title}"/>
-                                        <TextBlock Text="{Binding App.WingetId}" Style="{StaticResource SubTextStyle}" TextTrimming="CharacterEllipsis" ToolTip="{Binding App.WingetId}"/>
+                                        <TextBlock Text="{Binding App.WingetId}" Style="{StaticResource SubTextStyle}" TextWrapping="Wrap" ToolTip="{Binding App.WingetId}"/>
                                         <TextBlock Text="{Binding StateLabel}" Style="{StaticResource SubTextStyle}" TextWrapping="Wrap"/>
                                     </StackPanel>
-                                    <Button local:HeaderGlyphIcon.ActionKind="Package" Grid.Column="2" Content="{Binding ButtonLabel}" IsEnabled="{Binding CanToggle}" Style="{StaticResource FlatButtonStyle}" MinWidth="130" Click="BtnRecommendedToggle_Click" Tag="{Binding}" AutomationProperties.Name="{Binding AccessibleActionName}"/>
+                                    <Button local:HeaderGlyphIcon.ActionKind="Package" Grid.Row="1" Grid.ColumnSpan="2" Content="{Binding ButtonLabel}" IsEnabled="{Binding CanToggle}" Style="{StaticResource FlatButtonStyle}" ContentTemplate="{StaticResource GearWinWrappedActionGlyphTemplate}" MinHeight="32" Margin="0,8,0,0" HorizontalAlignment="Stretch" Click="BtnRecommendedToggle_Click" Tag="{Binding}" AutomationProperties.Name="{Binding AccessibleActionName}"/>
                                 </Grid>
                                 </Border>
                             </DataTemplate>
@@ -240,23 +242,25 @@
                     <Button Margin="0,0,0,6" local:HeaderGlyphIcon.ActionKind="Refresh" Content="{tr:Tr Bloatware_RefreshList}" Style="{StaticResource FlatButtonStyle}" MinWidth="150" MinHeight="36" Click="BtnRefreshInstalledApps_Click" HorizontalAlignment="Right"/>
                     <Button local:HeaderGlyphIcon.ActionKind="Search" x:Name="BtnUsageReview" Content="{tr:Tr Bloatware_UsageReview}" Style="{StaticResource FlatButtonStyle}" HorizontalAlignment="Left"
                             Margin="0,0,0,8" Padding="12,6" Click="BtnUsageReview_Click"/>
-                    <ComboBox x:Name="InstalledRiskFilter" SelectedIndex="0" Margin="0,0,0,8" HorizontalAlignment="Left" MinWidth="190"
-                              SelectionChanged="InstalledRiskFilter_Changed" AutomationProperties.Name="{tr:Tr Sys_BatteryStatus}">
+                    <WrapPanel Margin="0,0,0,4">
+                    <ComboBox x:Name="InstalledRiskFilter" SelectedIndex="0" Margin="0,0,8,8" HorizontalAlignment="Left" MinWidth="140" MaxWidth="240"
+                              SelectionChanged="InstalledRiskFilter_Changed" AutomationProperties.Name="{tr:Tr Uwp_Review}">
                         <ComboBoxItem Content="{tr:Tr Opt_FilterAll}"/>
                         <ComboBoxItem Content="{tr:Tr Uwp_Review}"/>
                         <ComboBoxItem Content="{tr:Tr Uwp_Protected}"/>
                     </ComboBox>
-                    <ComboBox x:Name="InstalledPresentation" SelectedIndex="0" Margin="0,0,0,8" HorizontalAlignment="Left" MinWidth="190"
+                    <ComboBox x:Name="InstalledPresentation" SelectedIndex="0" Margin="0,0,8,8" HorizontalAlignment="Left" MinWidth="140" MaxWidth="240"
                               SelectionChanged="InstalledPresentation_Changed" AutomationProperties.Name="{tr:Tr Blt_View}">
                         <ComboBoxItem Content="{tr:Tr Blt_Basic}"/>
                         <ComboBoxItem Content="{tr:Tr Blt_Advanced}"/>
                     </ComboBox>
-                    <ComboBox x:Name="InstalledSort" SelectedIndex="0" Margin="0,0,0,8" HorizontalAlignment="Left" MinWidth="190"
+                    <ComboBox x:Name="InstalledSort" SelectedIndex="0" Margin="0,0,8,8" HorizontalAlignment="Left" MinWidth="140" MaxWidth="240"
                               SelectionChanged="InstalledSort_Changed" AutomationProperties.Name="{tr:Tr Blt_Sort}">
                         <ComboBoxItem Content="{tr:Tr Uwp_AppTitle}"/>
                         <ComboBoxItem Content="{tr:Tr Opt_CurrentVersion}"/>
                         <ComboBoxItem Content="{tr:Tr Blt_Publisher}"/>
                     </ComboBox>
+                    </WrapPanel>
                     <TextBox x:Name="TxtInstalledAppsSearch" Height="32" Padding="8,4" VerticalContentAlignment="Center" Margin="0,0,0,8"
                              Background="{DynamicResource MainBgBrush}" Foreground="{DynamicResource TextBrush}" BorderBrush="{DynamicResource CardBorderBrush}"
                              TextChanged="TxtInstalledAppsSearch_TextChanged" ToolTip="{tr:Tr Bloatware_SearchInstalledTooltip}" AutomationProperties.Name="{tr:Tr Bloatware_SearchInstalledTooltip}"/>
@@ -266,7 +270,8 @@
                                     <DataTemplate>
                                         <Border BorderBrush="{DynamicResource CardBorderBrush}" BorderThickness="0,0,0,1" Padding="8">
                                             <Grid>
-                                                <Grid.ColumnDefinitions><ColumnDefinition Width="40"/><ColumnDefinition Width="*"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
+                                                <Grid.ColumnDefinitions><ColumnDefinition Width="40"/><ColumnDefinition Width="*"/></Grid.ColumnDefinitions>
+                                                <Grid.RowDefinitions><RowDefinition Height="Auto"/><RowDefinition Height="Auto"/></Grid.RowDefinitions>
                                                 <Grid Width="32" Height="32" VerticalAlignment="Top" Margin="0,3,8,0">
                                                     <views:HeaderGlyphIcon Kind="Package" Width="24" Height="24" Visibility="{Binding IconFallbackVisibility}"/>
                                                     <Image Source="{Binding Icon}" Stretch="Uniform"/>
@@ -279,7 +284,7 @@
                                                     <TextBlock Text="{Binding Reason}" Style="{StaticResource SubTextStyle}" TextWrapping="Wrap"/>
                                                     <TextBlock Text="{tr:Tr Bloatware_AlsoAtStartup}" Foreground="{DynamicResource AccentBrush}" FontSize="10.5" Visibility="{Binding AlsoRunsAtStartup, Converter={StaticResource BoolToVis}}" Margin="0,2,0,0"/>
                                                 </StackPanel>
-                                                <Button local:HeaderGlyphIcon.ActionKind="Trash" Grid.Column="2" IsEnabled="{Binding CanRemove}" Style="{StaticResource FlatButtonStyle}" MinWidth="110" MaxWidth="190" MinHeight="36" VerticalAlignment="Center" Click="BtnDeepUninstall_Click" Tag="{Binding}" AutomationProperties.Name="{tr:Tr Bloatware_DeepUninstallBtn}">
+                                                <Button local:HeaderGlyphIcon.ActionKind="Trash" Grid.Row="1" Grid.Column="1" IsEnabled="{Binding CanRemove}" Style="{StaticResource FlatButtonStyle}" MinHeight="36" MaxWidth="240" HorizontalAlignment="Left" Margin="0,8,0,0" Click="BtnDeepUninstall_Click" Tag="{Binding}" AutomationProperties.Name="{tr:Tr Bloatware_DeepUninstallBtn}" AutomationProperties.HelpText="{Binding App.DisplayName}">
                                                     <TextBlock Text="{tr:Tr Bloatware_DeepUninstallBtn}" TextWrapping="Wrap" TextAlignment="Center"/>
                                                 </Button>
                                             </Grid>
