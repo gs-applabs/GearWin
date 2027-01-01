@@ -182,7 +182,7 @@ namespace OptimizerWpf.Views
         private void UpdateMapSelection()
         {
             if (MapCanvas == null || ListResults == null) return;
-            foreach (var block in MapCanvas.Children.OfType<Border>())
+            foreach (var block in MapCanvas.Children.OfType<Button>())
             {
                 bool selected = ReferenceEquals(block.Tag, ListResults.SelectedItem);
                 block.BorderThickness = new Thickness(selected ? 2 : 0);
@@ -243,13 +243,19 @@ namespace OptimizerWpf.Views
             TrendPanel.Visibility = bars.Count > 0 ? Visibility.Visible : Visibility.Collapsed;
         }
 
+        // Tiny tiles keep their true area and remain accessible in the existing result list.
+        internal static bool MapTileKeyboardReachable(double width, double height) =>
+            double.IsFinite(width) && double.IsFinite(height) && width >= 24 && height >= 24;
+
         // Two-dimensional treemap: area represents only the displayed
         // space on disk. Tiny entries remain selectable in the existing list.
         private void DrawMap()
         {
             if (MapCanvas == null) return;
+            var focusedRow = MapCanvas.Children.OfType<Button>().FirstOrDefault(b => b.IsKeyboardFocused)?.Tag;
             MapCanvas.Children.Clear();
             if (_closed || _snapshot == null || _visible.Count == 0 || MapCanvas.ActualWidth <= 0) return;
+            Button? restoreFocus = null;
             double total = _visible.Where(row => row.Bytes > 0).Sum(row => (double)row.Bytes);
             if (total <= 0) return;
             int index = 0;
@@ -265,14 +271,21 @@ namespace OptimizerWpf.Views
                 var text = OpsisThemeBridge.ReadableText(((SolidColorBrush)FindResource("TextBrush")).Color, fill);
                 var tooltip = row.Name + " · " + QuickCleanService.FormatSize(row.Bytes) + " / " +
                     (total < long.MaxValue ? QuickCleanService.FormatSize((long)total) : total.ToString("N0") + " B") + " · " + share.ToString("P1");
-                var block = new Border
+                bool reachable = MapTileKeyboardReachable(tile.Width, tile.Height);
+                var block = new Button
                 {
+                    Style = (Style)FindResource("DiskMapTileStyle"),
                     Width = tile.Width, Height = tile.Height,
+                    Focusable = reachable, IsTabStop = reachable,
                     Background = new SolidColorBrush(fill),
                     BorderBrush = new SolidColorBrush(text),
                     ToolTip = tooltip, Tag = row, ClipToBounds = true,
                     Cursor = System.Windows.Input.Cursors.Hand
                 };
+                System.Windows.Automation.AutomationProperties.SetName(block, tooltip);
+                if (!string.IsNullOrWhiteSpace(row.FullPath))
+                    System.Windows.Automation.AutomationProperties.SetHelpText(block, row.FullPath);
+                if (reachable && ReferenceEquals(row, focusedRow)) restoreFocus = block;
                 if (tile.Width > 64 && tile.Height >= 22)
                 {
                     var labels = new StackPanel { Margin = new Thickness(4) };
@@ -288,12 +301,12 @@ namespace OptimizerWpf.Views
                             TextTrimming = TextTrimming.CharacterEllipsis,
                             Foreground = new SolidColorBrush(text), FontSize = 10
                         });
-                    block.Child = labels;
+                    block.Content = labels;
                 }
-                block.MouseLeftButtonUp += async (_, e) =>
+                block.Click += async (_, e) =>
                 {
                     e.Handled = true;
-                    if (_closed || !_visible.Contains(row)) return;
+                    if (_closed || !_visible.Any(item => ReferenceEquals(item, row))) return;
                     ListResults.SelectedItem = row;
                     ListResults.ScrollIntoView(row);
                     if (Mode.SelectedIndex == 0 && CanNavigate(row)) await NavigateAsync(row);
@@ -304,6 +317,8 @@ namespace OptimizerWpf.Views
                 MapCanvas.Children.Add(block);
             }
             UpdateMapSelection();
+            if (restoreFocus != null) restoreFocus.Focus();
+            else if (focusedRow != null) ListResults.Focus();
         }
 
         internal static bool IsChildScope(string? candidate, IReadOnlyList<string> roots, IReadOnlyList<string> excluded)

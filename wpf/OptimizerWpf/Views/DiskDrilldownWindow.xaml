@@ -16,6 +16,38 @@
         άμεσος υποφάκελος + το recursive μέγεθός του), ταξινομημένο φθίνουσα, μέχρι 40 αποτελέσματα -
         ίδιο όριο με το ps1.
     -->
+    <Window.Resources>
+        <!-- Retain the treemap's actual area and palette while providing native button semantics. -->
+        <Style x:Key="DiskMapTileStyle" TargetType="Button">
+            <Setter Property="Padding" Value="0"/>
+            <Setter Property="HorizontalContentAlignment" Value="Stretch"/>
+            <Setter Property="VerticalContentAlignment" Value="Stretch"/>
+            <Setter Property="Template">
+                <Setter.Value>
+                    <ControlTemplate TargetType="Button">
+                        <Border Background="{TemplateBinding Background}" ClipToBounds="True">
+                            <Grid ClipToBounds="True">
+                                <ContentPresenter Margin="{TemplateBinding Padding}"
+                                                  HorizontalAlignment="{TemplateBinding HorizontalContentAlignment}"
+                                                  VerticalAlignment="{TemplateBinding VerticalContentAlignment}"/>
+                                <Border BorderBrush="{TemplateBinding BorderBrush}" BorderThickness="{TemplateBinding BorderThickness}" IsHitTestVisible="False"/>
+                                <Border x:Name="FocusRing" BorderBrush="{TemplateBinding BorderBrush}" BorderThickness="1" Margin="2"
+                                        Visibility="Collapsed" IsHitTestVisible="False"/>
+                            </Grid>
+                        </Border>
+                        <ControlTemplate.Triggers>
+                            <Trigger Property="IsKeyboardFocused" Value="True">
+                                <Setter TargetName="FocusRing" Property="Visibility" Value="Visible"/>
+                            </Trigger>
+                            <Trigger Property="IsMouseOver" Value="True">
+                                <Setter TargetName="FocusRing" Property="Visibility" Value="Visible"/>
+                            </Trigger>
+                        </ControlTemplate.Triggers>
+                    </ControlTemplate>
+                </Setter.Value>
+            </Setter>
+        </Style>
+    </Window.Resources>
     <Grid Margin="16">
         <Grid.RowDefinitions>
             <RowDefinition Height="Auto"/>
@@ -25,7 +57,7 @@
         </Grid.RowDefinitions>
 
         <StackPanel Grid.Row="0" Margin="0,0,0,12">
-            <TextBlock x:Name="TxtStatus" Text="{tr:Tr Drilldown_InProgress}" Style="{StaticResource SubTextStyle}" TextWrapping="Wrap" Margin="0,0,0,8"/>
+            <TextBlock x:Name="TxtStatus" AutomationProperties.LiveSetting="Polite" Text="{tr:Tr Drilldown_InProgress}" Style="{StaticResource SubTextStyle}" TextWrapping="Wrap" Margin="0,0,0,8"/>
             <TextBlock x:Name="TxtScope" TextWrapping="Wrap" Style="{StaticResource SubTextStyle}" ToolTip="{Binding Text, RelativeSource={RelativeSource Self}}" Margin="0,0,0,6"/>
             <Button views:HeaderGlyphIcon.ActionKind="Restore" x:Name="BackButton" HorizontalAlignment="Left" IsEnabled="False" Style="{StaticResource FlatButtonStyle}" Margin="0,0,0,6" Click="Back_Click"/>
             <WrapPanel x:Name="FilterPanel" IsEnabled="False">
@@ -37,7 +69,7 @@
             </WrapPanel>
             <TextBlock Text="{tr:Tr Visual_StorageScope}" Style="{StaticResource SubTextStyle}" TextWrapping="Wrap" Margin="0,0,0,4"/>
             <Border Background="{DynamicResource CardBgBrush}" BorderBrush="{DynamicResource CardBorderBrush}" BorderThickness="1" CornerRadius="{DynamicResource AppCornerRadius}" Padding="4">
-                <Canvas x:Name="MapCanvas" Height="132" ClipToBounds="True" SizeChanged="Map_SizeChanged"/>
+                <Canvas x:Name="MapCanvas" Height="132" ClipToBounds="True" SizeChanged="Map_SizeChanged" AutomationProperties.Name="{tr:Tr Drilldown_Title}"/>
             </Border>
         </StackPanel>
 

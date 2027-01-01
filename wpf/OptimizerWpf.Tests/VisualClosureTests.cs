@@ -358,6 +358,31 @@ public class VisualClosureTests
     public void StorageMapUsesExactDisplayedByteShares(long bytes, double total, double expected) =>
         Assert.Equal(expected, DiskDrilldownWindow.DisplayedShare(bytes, total), 9);
 
+    [Theory]
+    [InlineData(24, 24, true)]
+    [InlineData(80, 40, true)]
+    [InlineData(23, 80, false)]
+    [InlineData(80, 23, false)]
+    [InlineData(double.NaN, 30, false)]
+    [InlineData(30, double.PositiveInfinity, false)]
+    public void StorageMapKeyboardAdmissionKeepsTinyAreasInTheList(double width, double height, bool expected) =>
+        Assert.Equal(expected, DiskDrilldownWindow.MapTileKeyboardReachable(width, height));
+
+    [Fact]
+    public void StorageMapUsesNativeButtonTemplateAndAccessibleFocusRing()
+    {
+        var doc = XDocument.Load(Path.Combine(Root(), "Views", "DiskDrilldownWindow.xaml"));
+        XNamespace x = "http://schemas.microsoft.com/winfx/2006/xaml";
+        var style = Assert.Single(doc.Descendants().Where(e => (string?)e.Attribute(x + "Key") == "DiskMapTileStyle"));
+        Assert.Equal("Button", (string?)style.Attribute("TargetType"));
+        Assert.Contains(style.Descendants(), e => (string?)e.Attribute("Property") == "IsKeyboardFocused");
+        Assert.Contains(style.Descendants(), e => (string?)e.Attribute(x + "Name") == "FocusRing");
+        var code = File.ReadAllText(Path.Combine(Root(), "Views", "DiskDrilldownWindow.xaml.cs"));
+        Assert.Contains("block.Click +=", code);
+        Assert.Contains("AutomationProperties.SetName(block, tooltip)", code);
+        Assert.DoesNotContain("block.MouseLeftButtonUp +=", code);
+    }
+
     [Fact]
     public void StorageMapTextRemainsReadableAcrossAllThemeVariants()
     {
