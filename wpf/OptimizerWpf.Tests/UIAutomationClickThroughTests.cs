@@ -115,6 +115,18 @@ namespace OptimizerWpf.Tests
                             // kind of white-box test access.
                             var text = box.TxtMessage.Text;
 
+                            // Store recovery is an intentional consent dialog, not an error. Verify its exact
+                            // localized content and both choices; actively decline so no Store process opens.
+                            if (Volatile.Read(ref _phase).Contains("UwpAppManagerWindow", StringComparison.Ordinal) &&
+                                box.Title == OptimizerWpf.Services.LanguageService.T("Blt_StoreSearch") &&
+                                text == OptimizerWpf.Services.LanguageService.T("Blt_StoreRecoveryNotice") &&
+                                box.BtnYes.IsVisible && box.BtnNo.IsVisible && box.BtnNo.IsEnabled)
+                            {
+                                TracePhase("UwpAppManagerWindow: verified Store recovery consent; decline");
+                                box.BtnNo.RaiseEvent(new RoutedEventArgs(System.Windows.Controls.Primitives.ButtonBase.ClickEvent));
+                                continue;
+                            }
+
                             // Δύο συγκεκριμένα, ΚΑΤΑΝΟΗΤΑ artifacts του τρόπου δοκιμής (ζωντανά
                             // επιβεβαιωμένα, όχι μαντεψιά): (1) το AddContextMenuDialog's "Add" ορίζει
                             // DialogResult, έγκυρο ΜΟΝΟ αν το παράθυρο ανοίχτηκε με ShowDialog() - η
