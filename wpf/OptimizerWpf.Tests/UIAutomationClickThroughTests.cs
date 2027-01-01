@@ -39,6 +39,18 @@ namespace OptimizerWpf.Tests
         private static readonly TimeSpan OverallHangCeiling = TimeSpan.FromSeconds(90);
         private static bool OptedIn => Environment.GetEnvironmentVariable("GEARWIN_UI_CLICKTHROUGH") == "1";
         private static long _lastHeartbeatTicks;
+        private static string _phase = "not started";
+        private static int _watchdogStopped;
+
+        private static void TracePhase(string phase)
+        {
+            Volatile.Write(ref _phase, phase);
+            Heartbeat();
+            // VSTest buffers stdout for a running test; persist to the external evidence directory.
+            var path = Environment.GetEnvironmentVariable("GEARWIN_UI_CLICKTRACE");
+            if (!string.IsNullOrWhiteSpace(path))
+                System.IO.File.AppendAllText(path, DateTime.UtcNow.ToString("O") + " " + phase + Environment.NewLine);
+        }
 
         [Fact]
         public void ClickingEveryControlDoesNotCrashOrFreeze()
@@ -51,7 +63,8 @@ namespace OptimizerWpf.Tests
 
             try { Console.OutputEncoding = System.Text.Encoding.UTF8; } catch { /* redirected output, fine */ }
 
-            Interlocked.Exchange(ref _lastHeartbeatTicks, DateTime.UtcNow.Ticks);
+            Volatile.Write(ref _watchdogStopped, 0);
+            TracePhase("Start click-through");
             var watchdog = new Thread(Watchdog) { IsBackground = true };
             watchdog.Start();
 
@@ -129,7 +142,7 @@ namespace OptimizerWpf.Tests
 
                     foreach (var (name, create) in Factories())
                     {
-                        Heartbeat();
+                        TracePhase($"Construct: {name}");
                         Window? window = null;
                         try
                         {
@@ -143,6 +156,7 @@ namespace OptimizerWpf.Tests
                                 addCtx.TxtMenuText.Text = "GearWin Test";
                                 addCtx.TxtCommand.Text = "notepad.exe";
                             }
+                            TracePhase($"Show: {name}");
                             try { window.Show(); }
                             catch (Exception showEx) { throw new Exception("Show() failed", showEx); }
                             PumpDispatcher();
@@ -154,6 +168,7 @@ namespace OptimizerWpf.Tests
                                 continue;
                             }
 
+                            TracePhase($"Find controls: {name}");
                             var root = AutomationElement.FromHandle(hwnd);
                             ClickAllControls(window, root, name, failures);
 
@@ -165,6 +180,7 @@ namespace OptimizerWpf.Tests
                             // που καταστρέφεται ταυτόχρονα (MS.Win32.HwndSubclass.SubclassWndProc
                             // NullReferenceException, ζωντανά επιβεβαιωμένο 3 φορές). Δίνουμε χρόνο να
                             // ηρεμήσει πριν το Close() αντί να το κλείσουμε αμέσως.
+                            TracePhase($"Settle: {name}");
                             Settle(TimeSpan.FromSeconds(2));
                         }
                         catch (Exception ex)
@@ -174,6 +190,7 @@ namespace OptimizerWpf.Tests
                         }
                         finally
                         {
+                            TracePhase($"Close: {name}");
                             try { window?.Close(); } catch { /* already gone - fine */ }
                             PumpDispatcher();
                         }
@@ -190,8 +207,16 @@ namespace OptimizerWpf.Tests
                 }
             });
             thread.SetApartmentState(ApartmentState.STA);
-            thread.Start();
-            thread.Join();
+            try
+            {
+                thread.Start();
+                thread.Join();
+            }
+            finally
+            {
+                Volatile.Write(ref _watchdogStopped, 1);
+                watchdog.Join();
+            }
 
             if (unexpected != null) throw unexpected;
         }
@@ -202,13 +227,16 @@ namespace OptimizerWpf.Tests
         // itself contribute to the kind of cross-thread WPF corruption that caused the earlier crash.
         private static void Watchdog()
         {
-            while (true)
+            while (Volatile.Read(ref _watchdogStopped) == 0)
             {
                 Thread.Sleep(1000);
+                if (Volatile.Read(ref _watchdogStopped) != 0) return;
                 var last = new DateTime(Interlocked.Read(ref _lastHeartbeatTicks), DateTimeKind.Utc);
                 if (DateTime.UtcNow - last > OverallHangCeiling)
                 {
-                    Console.Error.WriteLine($"WATCHDOG: no progress for {OverallHangCeiling.TotalSeconds}s - the click-through is genuinely stuck (likely a modal dialog waiting for input that will never come). Terminating process.");
+                    var message = $"WATCHDOG: no progress for {OverallHangCeiling.TotalSeconds}s; last phase: {Volatile.Read(ref _phase)}. Terminating process.";
+                    Console.Error.WriteLine(message);
+                    try { TracePhase(message); } catch { /* stderr still records the failure */ }
                     Environment.Exit(2);
                 }
             }
@@ -323,8 +351,9 @@ namespace OptimizerWpf.Tests
                     // Printed BEFORE invoking, on purpose: if the watchdog has to kill the process,
                     // this line (the last one in the log) is the primary forensic clue for which
                     // control actually caused the hang.
-                    Console.WriteLine($"Clicking: {windowName} / '{controlName}'");
-                    Heartbeat();
+                    var action = $"Clicking: {windowName} / '{controlName}' [{control.Current.AutomationId}]";
+                    Console.WriteLine(action);
+                    TracePhase(action);
 
                     // ΣΥΓΧΡΟΝΑ, στο ΙΔΙΟ thread - όχι cross-thread Invoke() σε WPF αντικείμενα (βλ.
                     // σχόλιο της κλάσης για το γιατί η προηγούμενη εκδοχή κατέρρευσε).
@@ -335,7 +364,7 @@ namespace OptimizerWpf.Tests
                         case SelectionItemPattern select: select.Select(); break;
                     }
 
-                    Heartbeat();
+                    TracePhase($"Pump after: {windowName} / '{controlName}'");
                     PumpDispatcher();
                 }
                 catch (ElementNotAvailableException)
