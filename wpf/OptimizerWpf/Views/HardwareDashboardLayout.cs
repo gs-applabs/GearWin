@@ -47,17 +47,19 @@ internal sealed class HardwareDashboardLayout
             .Distinct(StringComparer.Ordinal).Take(HardwareCardKeys.Length - 1).ToArray();
 
     internal static IReadOnlyList<(string Key, int Row, int Column, int Span)> PlanHardwareCards(
-        int columns, IEnumerable<string>? wide, IEnumerable<string>? order = null, IEnumerable<string>? hidden = null)
+        int columns, IEnumerable<string>? wide, IEnumerable<string>? order = null, IEnumerable<string>? hidden = null,
+        IEnumerable<string>? fullWidth = null)
     {
         columns = Math.Clamp(columns, 1, 4);
         var expanded = NormalizeWideCards(wide);
+        var full = NormalizeWideCards(fullWidth);
         var excluded = NormalizeHardwareHidden(hidden);
         var visible = NormalizeHardwareOrder(order).Where(key => !excluded.Contains(key)).ToArray();
         var positions = new List<(string Key, int Row, int Column, int Span)>();
         int row = 0, column = 0;
         foreach (var key in visible)
         {
-            int span = columns > 1 && expanded.Contains(key) ? 2 : 1;
+            int span = full.Contains(key) ? columns : columns > 1 && expanded.Contains(key) ? 2 : 1;
             if (column + span > columns) { row++; column = 0; }
             positions.Add((key, row, column, span));
             column += span;
@@ -67,7 +69,7 @@ internal sealed class HardwareDashboardLayout
     }
 
     private sealed record HardwareLayout(IReadOnlyList<string> Wide, IReadOnlyList<string> Order,
-        IReadOnlyList<string> Hidden);
+        IReadOnlyList<string> Hidden, IReadOnlyList<string> FullWidth);
 
     private static HardwareLayout SavedHardwareLayout()
     {
@@ -75,18 +77,19 @@ internal sealed class HardwareDashboardLayout
         var theme = ThemeManager.CurrentPair.DisplayName;
         List<string>? Get(Dictionary<string, List<string>>? map) =>
             map != null && map.TryGetValue(theme, out var saved) ? saved : null;
-        return new(NormalizeWideCards(Get(settings.HardwareWideCards)),
-            NormalizeHardwareOrder(Get(settings.HardwareCardOrder)), NormalizeHardwareHidden(Get(settings.HardwareHiddenCards)));
+        var full = NormalizeWideCards(Get(settings.HardwareFullWidthCards));
+        return new(NormalizeWideCards(Get(settings.HardwareWideCards)).Except(full, StringComparer.Ordinal).ToArray(),
+            NormalizeHardwareOrder(Get(settings.HardwareCardOrder)), NormalizeHardwareHidden(Get(settings.HardwareHiddenCards)), full);
     }
 
     internal static void ReflowHardwareCards(Grid grid, double width, IEnumerable<string>? wide = null,
-        IEnumerable<string>? order = null, IEnumerable<string>? hidden = null)
+        IEnumerable<string>? order = null, IEnumerable<string>? hidden = null, IEnumerable<string>? fullWidth = null)
     {
         if (!double.IsFinite(width) || width <= 0 || grid.Children.Count != 4 ||
             grid.ColumnDefinitions.Count != 7 || grid.RowDefinitions.Count != 7) return;
         var excluded = NormalizeHardwareHidden(hidden);
         int columns = Math.Min(HardwareColumnsFor(width), HardwareCardKeys.Length - excluded.Count);
-        var positions = PlanHardwareCards(columns, wide, order, excluded);
+        var positions = PlanHardwareCards(columns, wide, order, excluded, fullWidth);
         int rows = positions.Max(p => p.Row) + 1;
         var star = new GridLength(1, GridUnitType.Star);
         var zero = new GridLength(0);
@@ -127,17 +130,17 @@ internal sealed class HardwareDashboardLayout
         if (sender is Grid grid && e.WidthChanged)
         {
             var layout = SavedHardwareLayout();
-            ReflowHardwareCards(grid, e.NewSize.Width, layout.Wide, layout.Order, layout.Hidden);
+            ReflowHardwareCards(grid, e.NewSize.Width, layout.Wide, layout.Order, layout.Hidden, layout.FullWidth);
         }
     }
 
     internal void RefreshHardwareLayout()
     {
         var layout = SavedHardwareLayout();
-        ReflowHardwareCards(_grid, _grid.ActualWidth, layout.Wide, layout.Order, layout.Hidden);
+        ReflowHardwareCards(_grid, _grid.ActualWidth, layout.Wide, layout.Order, layout.Hidden, layout.FullWidth);
     }
 
-    private enum HardwareLayoutAction { Wide, Standard, Earlier, Later, Hide, RestoreOne, Restore, Reset }
+    private enum HardwareLayoutAction { Wide, FullWidth, Standard, Earlier, Later, Hide, RestoreOne, Restore, Reset }
 
     // Restore only the requested card; retain other hidden cards and the user's order.
     internal static IReadOnlyList<string> RestoreHardwareCard(IEnumerable<string>? hidden, string key) =>
@@ -148,6 +151,7 @@ internal sealed class HardwareDashboardLayout
         var settings = AppSettingsService.Current;
         var current = SavedHardwareLayout();
         var wide = current.Wide.ToList();
+        var full = current.FullWidth.ToList();
         var order = current.Order.ToList();
         var hidden = current.Hidden.ToList();
         var visible = order.Where(item => !hidden.Contains(item)).ToList();
@@ -157,10 +161,15 @@ internal sealed class HardwareDashboardLayout
         switch (action)
         {
             case HardwareLayoutAction.Wide:
+                full.Remove(key);
                 if (!wide.Contains(key)) wide.Add(key);
                 break;
-            case HardwareLayoutAction.Standard:
+            case HardwareLayoutAction.FullWidth:
                 wide.Remove(key);
+                if (!full.Contains(key)) full.Add(key);
+                break;
+            case HardwareLayoutAction.Standard:
+                wide.Remove(key); full.Remove(key);
                 break;
             case HardwareLayoutAction.Earlier:
             case HardwareLayoutAction.Later:
@@ -180,11 +189,12 @@ internal sealed class HardwareDashboardLayout
                 hidden.Clear();
                 break;
             case HardwareLayoutAction.Reset:
-                wide.Clear(); hidden.Clear();
+                wide.Clear(); full.Clear(); hidden.Clear();
                 order = HardwareCardKeys.ToList();
                 break;
         }
         var previousWide = settings.HardwareWideCards;
+        var previousFull = settings.HardwareFullWidthCards;
         var previousOrder = settings.HardwareCardOrder;
         var previousHidden = settings.HardwareHiddenCards;
         var theme = ThemeManager.CurrentPair.DisplayName;
@@ -199,11 +209,13 @@ internal sealed class HardwareDashboardLayout
             return next;
         }
         settings.HardwareWideCards = Update(previousWide, NormalizeWideCards, wide, wide.Count == 0);
+        settings.HardwareFullWidthCards = Update(previousFull, NormalizeWideCards, full, full.Count == 0);
         settings.HardwareCardOrder = Update(previousOrder, NormalizeHardwareOrder, order, order.SequenceEqual(HardwareCardKeys));
         settings.HardwareHiddenCards = Update(previousHidden, NormalizeHardwareHidden, hidden, hidden.Count == 0);
         if (!AppSettingsService.TrySave())
         {
             settings.HardwareWideCards = previousWide;
+            settings.HardwareFullWidthCards = previousFull;
             settings.HardwareCardOrder = previousOrder;
             settings.HardwareHiddenCards = previousHidden;
             StatusService.ReportKey("Adv_Failed");
@@ -224,7 +236,8 @@ internal sealed class HardwareDashboardLayout
             parent.Items.Add(item);
         }
         Add("Visual_CardWide", HardwareLayoutAction.Wide, index >= 0 && !layout.Wide.Contains(key));
-        Add("Visual_CardStandard", HardwareLayoutAction.Standard, index >= 0 && layout.Wide.Contains(key));
+        Add("Visual_CardFullWidth", HardwareLayoutAction.FullWidth, index >= 0 && !layout.FullWidth.Contains(key));
+        Add("Visual_CardStandard", HardwareLayoutAction.Standard, index >= 0 && (layout.Wide.Contains(key) || layout.FullWidth.Contains(key)));
         Add("Home_QuickEarlier", HardwareLayoutAction.Earlier, index > 0);
         Add("Home_QuickLater", HardwareLayoutAction.Later, index >= 0 && index < visible.Count - 1);
         Add("Home_QuickHide", HardwareLayoutAction.Hide, index >= 0 && visible.Count > 1);
@@ -233,7 +246,7 @@ internal sealed class HardwareDashboardLayout
             parent.Items.Add(new Separator());
             Add("Home_QuickRestore", HardwareLayoutAction.Restore, layout.Hidden.Count > 0);
             Add("Home_QuickResetLayout", HardwareLayoutAction.Reset,
-                layout.Wide.Count > 0 || layout.Hidden.Count > 0 || !layout.Order.SequenceEqual(HardwareCardKeys));
+                layout.Wide.Count > 0 || layout.FullWidth.Count > 0 || layout.Hidden.Count > 0 || !layout.Order.SequenceEqual(HardwareCardKeys));
         }
     }
 
@@ -286,7 +299,7 @@ internal sealed class HardwareDashboardLayout
         var restore = new MenuItem { Header = LanguageService.T("Home_QuickRestore"), IsEnabled = layout.Hidden.Count > 0 };
         restore.Click += (_, _) => ChangeHardwareLayout("", HardwareLayoutAction.Restore);
         var reset = new MenuItem { Header = LanguageService.T("Home_QuickResetLayout"),
-            IsEnabled = layout.Wide.Count > 0 || layout.Hidden.Count > 0 || !layout.Order.SequenceEqual(HardwareCardKeys) };
+            IsEnabled = layout.Wide.Count > 0 || layout.FullWidth.Count > 0 || layout.Hidden.Count > 0 || !layout.Order.SequenceEqual(HardwareCardKeys) };
         reset.Click += (_, _) => ChangeHardwareLayout("", HardwareLayoutAction.Reset);
         menu.Items.Add(restore); menu.Items.Add(reset);
         _button.ContextMenu = menu;

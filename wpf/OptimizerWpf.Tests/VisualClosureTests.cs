@@ -178,6 +178,37 @@ public class VisualClosureTests
     }
 
     [Fact]
+    public void FullWidthHardwareCardsPackWithoutOverlapAndRetainLegacyWideSize()
+    {
+        var keys = new[] { "cpu", "gpu", "ram", "disk" };
+        foreach (int columns in new[] { 1, 2, 4 })
+        for (int mask = 0; mask < 16; mask++)
+        for (int wideMask = 0; wideMask < 16; wideMask++)
+        {
+            var full = keys.Where((key, index) => (mask & (1 << index)) != 0).ToArray();
+            var wide = keys.Where((key, index) => (wideMask & (1 << index)) != 0).ToArray();
+            var plan = HardwareDashboardLayout.PlanHardwareCards(columns, wide, fullWidth: full);
+            var occupied = new System.Collections.Generic.HashSet<(int, int)>();
+            Assert.Equal(4, plan.Count);
+            foreach (var item in plan)
+            {
+                Assert.InRange(item.Row, 0, 3);
+                Assert.InRange(item.Column + item.Span, 1, columns);
+                Assert.Equal(full.Contains(item.Key) ? columns : wide.Contains(item.Key) ? Math.Min(2, columns) : 1, item.Span);
+                if (full.Contains(item.Key)) Assert.Equal(0, item.Column);
+                for (int column = item.Column; column < item.Column + item.Span; column++)
+                    Assert.True(occupied.Add((item.Row, column)));
+            }
+        }
+        var settings = new AppSettings();
+        settings.HardwareFullWidthCards["Windows 11 Settings"] = new() { "gpu" };
+        var restored = AppSettingsService.ParseSettings(System.Text.Json.JsonSerializer.Serialize(settings));
+        Assert.Equal(new[] { "gpu" }, restored.HardwareFullWidthCards["Windows 11 Settings"]);
+        Assert.False(restored.HardwareFullWidthCards.ContainsKey("Windows Classic"));
+        Assert.Empty(new AppSettings().HardwareFullWidthCards);
+    }
+
+    [Fact]
     public void HardwareLayoutRetainsUserOrderAndAlwaysLeavesOneVisibleCard()
     {
         Assert.Equal(new[] { "disk", "gpu", "cpu", "ram" },
