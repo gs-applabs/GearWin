@@ -24,4 +24,29 @@ public class TrayLifetimeTests
         string input = new string('x', 62) + "\U0001F600";
         Assert.Equal(new string('x', 62), TrayIconService.SafeTooltip(input));
     }
+
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public void NotificationHistoryOnlyRecordsAcceptedSubmission(bool accepted)
+    {
+        int records = 0;
+        Assert.Equal(accepted, UpdateNotificationService.RecordSubmittedNotification(() => accepted, () => records++));
+        Assert.Equal(accepted ? 1 : 0, records);
+    }
+
+    [Fact]
+    public void FailedSubmissionDoesNotConsumeNotificationMarker()
+    {
+        Assert.Throws<InvalidOperationException>(() => UpdateNotificationService.RecordSubmittedNotification(
+            () => throw new InvalidOperationException(), () => throw new Exception("Unexpected marker write")));
+    }
+
+    [Fact]
+    public void NativeBodyBoundDoesNotSplitSurrogates()
+    {
+        var input = new string('x', 253) + "\U0001F600" + "end";
+        Assert.Equal(new string('x', 253) + "…", TrayIconService.BoundBalloonBody(input));
+    }
+
 }

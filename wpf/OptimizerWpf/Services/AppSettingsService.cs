@@ -306,6 +306,18 @@ namespace OptimizerWpf.Services
             var settings = JsonSerializer.Deserialize<AppSettings>(json);
             if (settings == null || Array.IndexOf(SupportedLanguages, settings.Language) < 0)
                 throw new InvalidDataException("Invalid settings language.");
+            // Compatibility with the parallel development lane: one canonical setting.
+            // If both exist, the current canonical field takes precedence.
+            if (!names.Contains(nameof(AppSettings.SelfUpdateUseWindowsNotification)))
+            {
+                foreach (var property in document.RootElement.EnumerateObject())
+                    if (string.Equals(property.Name, "UseWindowsReleaseBalloon", StringComparison.OrdinalIgnoreCase))
+                    {
+                        if (property.Value.ValueKind is not (JsonValueKind.True or JsonValueKind.False))
+                            throw new InvalidDataException("Invalid legacy release notification setting.");
+                        settings.SelfUpdateUseWindowsNotification = property.Value.GetBoolean();
+                    }
+            }
             return settings;
         }
 

@@ -1,3 +1,6 @@
+## 2027-01-01 — Parallel notification reconciliation
+- Reconciled the two Claude notification commits with the canonical 7.5 source: one existing preference, one shared OPSIS.UI admission path, recheck persistent skip/seen before presentation, mark only accepted delivery, preserve notification marker on failed submission, restore tray click action on failure and bound UTF-16 balloon text. Prevent reentrant branded popup and migrate legacy preference on read. Existing dashboard/visual changes retained; native acceptance pending.
+
 # Changelog
 
 All notable changes to GearWin (formerly "PC Performance & Maintenance Suite"), summarized here for

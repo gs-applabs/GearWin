@@ -142,18 +142,20 @@ namespace OptimizerWpf.Services
                 var outcome = await CheckAsync(store, SelfUpdateService.CurrentReleaseVersion, ct: request.Token);
                 if (generation != _generation || !AppSettingsService.Current.SelfUpdateCheckEnabled || !outcome.ShouldNotify || outcome.Latest == null) return;
                 if (UserIsBusy()) { next = BusyRetry; return; }
-                // The selected channel is exclusive; no second notification.
+                // The selected channel is exclusive; persistent admission precedes marking seen.
+                next = BusyRetry;
+                if (TryPresentRelease(store, outcome.Latest, () =>
+                {
 #if OPSIS_WPF_CANDIDATE
-                if (SharedNotificationSession.PresentRelease(outcome, store))
+                    return SharedNotificationSession.PresentRelease(outcome, store);
 #else
-                if (TryPresentNotification(AppSettingsService.Current.SelfUpdateUseWindowsNotification,
-                    () => Views.UpdateAnnounceWindow.TryShowFor(outcome, store),
-                    () => TrayIconService.TryShowNotificationBalloon(LanguageService.T("SelfUpdate_NotifyTitle"),
-                        string.Format(LanguageService.T("SelfUpdate_NotifyBodyPage"), outcome.Latest),
-                        outcome.CanInstallInApp ? TrayIconService.OpenSettings : () => OpenReleasePage(outcome.PageUrl))))
+                    return TryPresentNotification(AppSettingsService.Current.SelfUpdateUseWindowsNotification,
+                        () => Views.UpdateAnnounceWindow.TryShowFor(outcome, store),
+                        () => TrayIconService.TryShowNotificationBalloon(LanguageService.T("SelfUpdate_NotifyTitle"),
+                            string.Format(LanguageService.T("SelfUpdate_NotifyBodyPage"), outcome.Latest),
+                            outcome.CanInstallInApp ? TrayIconService.OpenSettings : () => OpenReleasePage(outcome.PageUrl)));
 #endif
-                    store.MarkSeen(KeyBalloon, outcome.Latest);
-                else next = BusyRetry;
+                })) next = Interval;
             }
             catch { /* ο έλεγχος νέας έκδοσης δεν πρέπει ποτέ να ρίξει την εφαρμογή */ }
             finally
@@ -172,6 +174,16 @@ namespace OptimizerWpf.Services
 
         internal static bool TryPresentNotification(bool useWindows, Func<bool> showCustom, Func<bool> showWindows)
             => useWindows ? showWindows() : showCustom();
+
+        internal static bool TryPresentRelease(OncePerVersionStore store, ReleaseVersion version, Func<bool> present)
+        {
+            var seen = ReleaseVersion.ParseOrNull(store.Get(KeyBalloon));
+            var skipped = ReleaseVersion.ParseOrNull(store.Get(Views.UpdateAnnounceWindow.SkippedKey));
+            if ((seen != null && seen >= version) || (skipped != null && skipped >= version)) return true;
+            if (!present()) return false;
+            store.MarkSeen(KeyBalloon, version);
+            return true;
+        }
 
         public static void OpenReleasePage(string url)
         {

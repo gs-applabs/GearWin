@@ -205,15 +205,30 @@ namespace OptimizerWpf.Services
         public static void ShowNotificationBalloon(string title, string text, Action? onClick = null)
             => TryShowNotificationBalloon(title, text, onClick);
 
-        // Accepted submission does not guarantee Windows displayed it.
-        internal static bool TryShowNotificationBalloon(string title, string text, Action? onClick = null)
+        // Accepted means submitted to the existing tray, not observed on screen.
+        public static bool TryShowNotificationBalloon(string title, string text, Action? onClick = null)
         {
-            if (_icon == null || !_icon.Visible) return false;
-            _balloonClickAction = onClick ?? (() => OpenTab("Bloatware#0"));
-            _icon.ShowBalloonTip(8000, title, text, ToolTipIcon.Info);
-            return true;
-
+            var icon = _icon;
+            if (IsExiting || icon == null || !icon.Visible || icon.Icon == null ||
+                string.IsNullOrWhiteSpace(title) || string.IsNullOrWhiteSpace(text)) return false;
+            _mainWindow?.Dispatcher.VerifyAccess();
+            var previous = _balloonClickAction;
+            var action = onClick ?? (() => OpenTab("Bloatware#0"));
+            _balloonClickAction = action;
+            try
+            {
+                icon.ShowBalloonTip(8000, SafeTooltip(title), BoundBalloonBody(text), ToolTipIcon.Info);
+                return true;
+            }
+            catch
+            {
+                if (ReferenceEquals(_balloonClickAction, action)) _balloonClickAction = previous;
+                throw;
+            }
         }
+
+        internal static string BoundBalloonBody(string text) => text.Length <= 255 ? text :
+            text[..(char.IsHighSurrogate(text[253]) ? 253 : 254)] + "…";
 
         // ΝΕΟ - βοηθητική μέθοδος: επαναφέρει το κύριο παράθυρο και επιλέγει την καρτέλα tag -
         // εξήχθη από το προεπιλεγμένο onClick παραπάνω ώστε να την ξαναχρησιμοποιεί ΚΑΙ το

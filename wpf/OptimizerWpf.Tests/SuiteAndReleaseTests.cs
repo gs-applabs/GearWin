@@ -714,6 +714,59 @@ namespace OptimizerWpf.Tests
         public void OncePerVersionRule(string latest, string current, string? notified, bool expected) =>
             Assert.Equal(expected, ReleaseCheckService.ShouldNotify(ReleaseVersion.ParseOrNull(current)!, ReleaseVersion.ParseOrNull(latest)!, notified));
 
+        [Theory]
+        [InlineData(false, "99.1.1")]
+        [InlineData(true, "99.1.2")]
+        public void ReleasePresentationUsesOnlySelectedChannelAndPersistsAfterAdmission(bool native, string tag)
+        {
+            var version = ReleaseVersion.ParseOrNull(tag)!;
+            var store = new OncePerVersionStore(Path.Combine(Path.GetTempPath(), "gwrc_" + Guid.NewGuid().ToString("N"), "s.json"));
+            int custom = 0, windows = 0;
+            bool Custom() { custom++; Assert.Null(store.Get("gearwin.balloon")); return true; }
+            bool Native() { windows++; Assert.Null(store.Get("gearwin.balloon")); return true; }
+            Assert.True(ReleaseCheckService.TryPresentRelease(store, version, () => ReleaseCheckService.TryPresentNotification(native, Custom, Native)));
+            Assert.Equal(native ? 0 : 1, custom);
+            Assert.Equal(native ? 1 : 0, windows);
+            Assert.Equal(version.ToString(), store.Get("gearwin.balloon"));
+            Assert.True(ReleaseCheckService.TryPresentRelease(store, version, () => throw new Exception("Duplicate")));
+        }
+
+        [Fact]
+        public void RefusedReleaseDoesNotMarkSeenOrFallback()
+        {
+            var version = ReleaseVersion.ParseOrNull("99.1.3")!;
+            var store = new OncePerVersionStore(Path.Combine(Path.GetTempPath(), "gwrc_" + Guid.NewGuid().ToString("N"), "s.json"));
+            Assert.False(new AppSettings().SelfUpdateUseWindowsNotification);
+            Assert.False(ReleaseCheckService.TryPresentRelease(store, version, () => ReleaseCheckService.TryPresentNotification(false,
+                () => false, () => throw new Exception("Unexpected fallback"))));
+            Assert.Null(store.Get("gearwin.balloon"));
+            Assert.True(ReleaseCheckService.TryPresentRelease(store, version, () => ReleaseCheckService.TryPresentNotification(true,
+                () => throw new Exception("Wrong channel"), () => true)));
+            Assert.Equal(version.ToString(), store.Get("gearwin.balloon"));
+        }
+
+        [Fact]
+        public void SkippedReleaseCannotPresentOnEitherChannel()
+        {
+            var version = ReleaseVersion.ParseOrNull("99.1.4")!;
+            var store = new OncePerVersionStore(Path.Combine(Path.GetTempPath(), "gwrc_" + Guid.NewGuid().ToString("N"), "s.json"));
+            store.MarkSeen("gearwin.skipped", version);
+            Assert.True(ReleaseCheckService.TryPresentRelease(store, version, () => throw new Exception("Skipped")));
+            Assert.Null(store.Get("gearwin.balloon"));
+        }
+
+        [Fact]
+        public void ParallelNotificationSettingMigratesWithoutDuplicatePreference()
+        {
+            var defaults = System.Text.Json.JsonSerializer.Serialize(new AppSettings());
+            var legacy = defaults.Replace("\"SelfUpdateUseWindowsNotification\":false", "\"UseWindowsReleaseBalloon\":true");
+            Assert.NotEqual(defaults, legacy);
+            Assert.True(AppSettingsService.ParseSettings(legacy).SelfUpdateUseWindowsNotification);
+            var both = defaults.Insert(1, "\"UseWindowsReleaseBalloon\":true,");
+            Assert.False(AppSettingsService.ParseSettings(both).SelfUpdateUseWindowsNotification);
+            Assert.DoesNotContain("UseWindowsReleaseBalloon", System.Text.Json.JsonSerializer.Serialize(AppSettingsService.ParseSettings(legacy)));
+        }
+
         [Fact]
         public void SkippedVersionIsNeverAnnounced()
         {
