@@ -1,4 +1,6 @@
 using System;
+using System.ComponentModel;
+using OptimizerWpf.Services;
 using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Media;
@@ -10,6 +12,11 @@ namespace OptimizerWpf.Views
     public partial class SplashWindow : Window
     {
         private readonly MainWindow _main;
+        private readonly DispatcherTimer _delay = new() { Interval = TimeSpan.FromMilliseconds(1400) };
+        private bool _closed, _landing;
+
+        internal static bool CanLand(bool motion, bool visible, bool minimized, double width, double height) =>
+            motion && visible && !minimized && double.IsFinite(width) && width > 0 && double.IsFinite(height) && height > 0;
 
         public SplashWindow(MainWindow main)
         {
@@ -24,13 +31,80 @@ namespace OptimizerWpf.Views
             // Η κουρτίνα ακολουθεί το παράθυρο όσο είναι ορατή (αλλαγή μεγέθους/θέσης/DPI, κανονικό ή borderless).
             main.SizeChanged += OnMainGeometryChanged;
             main.LocationChanged += OnMainGeometryChanged;
-            Closed += (_, _) => { main.SizeChanged -= OnMainGeometryChanged; main.LocationChanged -= OnMainGeometryChanged; };
+            main.StateChanged += OnMainGeometryChanged;
+            main.IsVisibleChanged += OnMainVisibilityChanged;
+            SystemParameters.StaticPropertyChanged += OnSystemMotionChanged;
+            PerformanceProfileService.Changed += OnMotionPolicyChanged;
+            _delay.Tick += Delay_Tick;
+            Closed += OnClosed;
             Loaded += SplashWindow_Loaded;
         }
 
         private readonly FrameworkElement _root = null!;
 
-        private void OnMainGeometryChanged(object? sender, EventArgs e) => FitToMain();
+        private void OnMainGeometryChanged(object? sender, EventArgs e)
+        {
+            if (_closed) return;
+            // Do not continue landing toward stale screen coordinates after a move/resize.
+            if (_landing || !CanLand(VisualMotion.IsAllowed, _main.IsVisible,
+                _main.WindowState == WindowState.Minimized, _root.ActualWidth, _root.ActualHeight))
+            { Finish(); return; }
+            FitToMain();
+            if (IsLoaded) CenterGear();
+        }
+
+        private void OnMainVisibilityChanged(object sender, DependencyPropertyChangedEventArgs e) =>
+            OnMainGeometryChanged(sender, EventArgs.Empty);
+
+        private void OnSystemMotionChanged(object? sender, PropertyChangedEventArgs e)
+        {
+            if (string.IsNullOrEmpty(e.PropertyName) || e.PropertyName == nameof(SystemParameters.ClientAreaAnimation) ||
+                e.PropertyName == nameof(SystemParameters.HighContrast)) OnMotionPolicyChanged();
+        }
+
+        private void OnMotionPolicyChanged()
+        {
+            if (Dispatcher.HasShutdownStarted || Dispatcher.HasShutdownFinished) return;
+            if (!Dispatcher.CheckAccess()) { Dispatcher.BeginInvoke(new Action(OnMotionPolicyChanged)); return; }
+            if (!VisualMotion.IsAllowed) Finish();
+        }
+
+        private void Finish()
+        {
+            if (_closed) return;
+            Close();
+        }
+
+        private void OnClosed(object? sender, EventArgs e)
+        {
+            _closed = true;
+            _delay.Stop();
+            _delay.Tick -= Delay_Tick;
+            _main.SizeChanged -= OnMainGeometryChanged;
+            _main.LocationChanged -= OnMainGeometryChanged;
+            _main.StateChanged -= OnMainGeometryChanged;
+            _main.IsVisibleChanged -= OnMainVisibilityChanged;
+            SystemParameters.StaticPropertyChanged -= OnSystemMotionChanged;
+            PerformanceProfileService.Changed -= OnMotionPolicyChanged;
+            TitleBlock.BeginAnimation(OpacityProperty, null);
+            SplashGearBorder.BeginAnimation(Canvas.LeftProperty, null);
+            SplashGearBorder.BeginAnimation(Canvas.TopProperty, null);
+            GearScale.BeginAnimation(ScaleTransform.ScaleXProperty, null);
+            GearScale.BeginAnimation(ScaleTransform.ScaleYProperty, null);
+            SplashBackground.Pause();
+        }
+
+        private void CenterGear()
+        {
+            Canvas.SetLeft(SplashGearBorder, (Width - SplashGearBorder.Width) / 2);
+            Canvas.SetTop(SplashGearBorder, Math.Max(0, (Height - SplashGearBorder.Height) / 2 - 70));
+        }
+
+        private void Delay_Tick(object? sender, EventArgs e)
+        {
+            _delay.Stop();
+            if (!_closed) AnimateIntoMainWindow();
+        }
 
         // Τοποθετεί/μεγεθύνει την κουρτίνα ακριβώς πάνω στην περιοχή περιεχομένου του κύριου παραθύρου.
         private void FitToMain()
@@ -46,14 +120,11 @@ namespace OptimizerWpf.Views
 
         private void SplashWindow_Loaded(object sender, RoutedEventArgs e)
         {
+            if (!CanLand(VisualMotion.IsAllowed, _main.IsVisible, _main.WindowState == WindowState.Minimized,
+                _root.ActualWidth, _root.ActualHeight)) { Finish(); return; }
             ThemeManager.AttachBackground(SplashBackground);
-
-            Canvas.SetLeft(SplashGearBorder, (Width - SplashGearBorder.Width) / 2);
-            Canvas.SetTop(SplashGearBorder, (Height - SplashGearBorder.Height) / 2 - 70);
-
-            var delay = new DispatcherTimer { Interval = TimeSpan.FromMilliseconds(1400) };
-            delay.Tick += (_, _) => { delay.Stop(); AnimateIntoMainWindow(); };
-            delay.Start();
+            CenterGear();
+            _delay.Start();
         }
 
         // Το γρανάζι "προσγειώνεται" στη ΘΕΣΗ και το ΜΕΓΕΘΟΣ του πραγματικού γραναζιού του κύριου
@@ -63,6 +134,13 @@ namespace OptimizerWpf.Views
         // οπτικά - οι δύο κινήσεις δεν παρεμβαίνουν η μία στην άλλη.
         private void AnimateIntoMainWindow()
         {
+            if (_closed || _landing) return;
+            var target = _main.TitleGearBorder;
+            if (!CanLand(VisualMotion.IsAllowed, target.IsVisible && _main.IsVisible,
+                _main.WindowState == WindowState.Minimized, target.ActualWidth, target.ActualHeight) ||
+                PresentationSource.FromVisual(target) == null)
+            { Finish(); return; }
+            _landing = true;
             var targetScreen = _main.TitleGearBorder.PointToScreen(
                 new Point(_main.TitleGearBorder.ActualWidth / 2, _main.TitleGearBorder.ActualHeight / 2));
             var fromDevice = PresentationSource.FromVisual(_main)?.CompositionTarget?.TransformFromDevice;
@@ -78,12 +156,12 @@ namespace OptimizerWpf.Views
             var moveX = new DoubleAnimation(Canvas.GetLeft(SplashGearBorder), targetLocal.X - SplashGearBorder.Width / 2, duration) { EasingFunction = ease };
             var moveY = new DoubleAnimation(Canvas.GetTop(SplashGearBorder), targetLocal.Y - SplashGearBorder.Height / 2, duration) { EasingFunction = ease };
             var scale = new DoubleAnimation(1, targetScale, duration) { EasingFunction = ease };
-            scale.Completed += (_, _) => Close();
+            scale.Completed += (_, _) => Finish();
 
             SplashGearBorder.BeginAnimation(Canvas.LeftProperty, moveX);
             SplashGearBorder.BeginAnimation(Canvas.TopProperty, moveY);
             GearScale.BeginAnimation(ScaleTransform.ScaleXProperty, scale);
-            GearScale.BeginAnimation(ScaleTransform.ScaleYProperty, scale);
+            GearScale.BeginAnimation(ScaleTransform.ScaleYProperty, new DoubleAnimation(1, targetScale, duration) { EasingFunction = ease });
         }
     }
 }

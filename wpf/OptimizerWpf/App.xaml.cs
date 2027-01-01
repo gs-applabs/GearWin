@@ -322,10 +322,19 @@ public partial class App : Application
         else
         {
             main.Show();
-            var splash = new Views.SplashWindow(main) { Owner = main };
-            // 6.6.0 - μετά την κουρτίνα εκκίνησης: οδηγός καλωσορίσματος (μία φορά ανά νέα έκδοση) και μετά πρόταση «οικογένειας».
-            splash.Closed += (_, _) => main.Dispatcher.BeginInvoke(new Action(() => Views.StartupGuideCoordinator.RunAtStartup(main, onboardingShown)));
-            splash.Show();
+            // Both paths retain the same existing startup guide; reduced motion has no artificial hold.
+            void ContinueStartup() => main.Dispatcher.BeginInvoke(new Action(() =>
+            {
+                if (main.IsLoaded && !main.Dispatcher.HasShutdownStarted)
+                    Views.StartupGuideCoordinator.RunAtStartup(main, onboardingShown);
+            }));
+            if (Services.VisualMotion.IsAllowed)
+            {
+                var splash = new Views.SplashWindow(main) { Owner = main };
+                splash.Closed += (_, _) => ContinueStartup();
+                splash.Show();
+            }
+            else ContinueStartup();
         }
 
         // ΝΕΟ - roadmap "Mini widget / system tray live view" - ενεργό όσο τρέχει η εφαρμογή.

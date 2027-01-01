@@ -6,14 +6,14 @@
         xmlns:views="clr-namespace:OptimizerWpf.Views"
         mc:Ignorable="d"
         WindowStyle="None" AllowsTransparency="True" Background="Transparent"
-        WindowStartupLocation="Manual" ShowInTaskbar="False" Topmost="True" ResizeMode="NoResize">
+        WindowStartupLocation="Manual" ShowInTaskbar="False" ShowActivated="False" Topmost="False" ResizeMode="NoResize">
     <!-- Ρητό αίτημα χρήστη: οθόνη εκκίνησης που καλύπτει όλο το παράθυρο με το κινούμενο γρανάζι +
          τίτλο + έκδοση, μετά ο τίτλος/έκδοση εξαφανίζονται με εφέ και το γρανάζι μετακινείται/
          σμικρύνεται ακριβώς στη θέση του πραγματικού γραναζιού πάνω αριστερά στο κύριο παράθυρο (βλ.
          MainWindow's TitleGearBorder) - δημιουργεί την εντύπωση ότι είναι το ΙΔΙΟ αντικείμενο. Το
          SplashWindow μοιράζεται ΑΚΡΙΒΩΣ τα ίδια Left/Top/Width/Height με το MainWindow (ορίζονται στο
          code-behind) ώστε οι τοπικές συντεταγμένες να αντιστοιχούν 1-προς-1 στην οθόνη. -->
-    <Grid>
+    <Grid ClipToBounds="True">
         <Border Background="{DynamicResource MainBgBrush}"/>
         <views:ThemedBackgroundControl x:Name="SplashBackground"/>
 

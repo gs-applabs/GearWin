@@ -43,6 +43,34 @@ public class VisualClosureTests
         }
     }
 
+    [Theory]
+    [InlineData(true, true, false, 800, 600, true)]
+    [InlineData(false, true, false, 800, 600, false)]
+    [InlineData(true, false, false, 800, 600, false)]
+    [InlineData(true, true, true, 800, 600, false)]
+    [InlineData(true, true, false, 0, 600, false)]
+    [InlineData(true, true, false, 800, double.NaN, false)]
+    public void SplashLandingRequiresMotionAndVisibleMeasuredTarget(bool motion, bool visible,
+        bool minimized, double width, double height, bool expected) =>
+        Assert.Equal(expected, SplashWindow.CanLand(motion, visible, minimized, width, height));
+
+    [Fact]
+    public void SplashRetainsOriginalGearAndDoesNotStealFocusOrOverrideMotionPolicy()
+    {
+        var doc = XDocument.Load(Path.Combine(Root(), "Views", "SplashWindow.xaml"));
+        Assert.Equal("False", (string?)doc.Root!.Attribute("Topmost"));
+        Assert.Equal("False", (string?)doc.Root.Attribute("ShowActivated"));
+        Assert.Single(doc.Descendants().Where(e => e.Name.LocalName == "ThreeGearIcon"));
+        var code = File.ReadAllText(Path.Combine(Root(), "Views", "SplashWindow.xaml.cs"));
+        Assert.Contains("_delay.Stop();", code);
+        Assert.Contains("PerformanceProfileService.Changed -= OnMotionPolicyChanged", code);
+        Assert.Contains("SystemParameters.StaticPropertyChanged -= OnSystemMotionChanged", code);
+        Assert.Contains("if (_landing || !CanLand", code);
+        var startup = File.ReadAllText(Path.Combine(Root(), "App.xaml.cs"));
+        Assert.Contains("if (Services.VisualMotion.IsAllowed)", startup);
+        Assert.Contains("else ContinueStartup();", startup);
+    }
+
     [Fact]
     public void GameGalleryLabelsUseThemeForegroundAndBoundedHeaderWrapping()
     {
