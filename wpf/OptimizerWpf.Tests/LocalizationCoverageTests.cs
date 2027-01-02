@@ -222,7 +222,9 @@ namespace OptimizerWpf.Tests
                 ["Services/GameOrganizationCatalog.cs"] = 6,
                 ["Services/HealthEvidenceCatalog.cs"] = 1,
                 // Reviewed scope disclosures and layout controls in all 14 registered locales.
-                ["Services/VisualEvidenceCatalog.cs"] = 21,
+                // Four additional registered keys: full-width card, chart resize/reset, width resize.
+                // The catalog coverage test above checks these keys in every locale.
+                ["Services/VisualEvidenceCatalog.cs"] = 25,
                 // Complete registered 14-language Games detail/content shard, 17 + 45 reviewed labels.
                 ["Services/GameContentCatalog.cs"] = 62,
                 // Five translated page-file usage labels, registered for all supported languages.
