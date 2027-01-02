@@ -10,8 +10,7 @@ using OptimizerWpf.Services;
 
 namespace OptimizerWpf.Tests
 {
-    // 6.9.3 - Διαχειριστής ενημερώσεων: φίλτρα και κουμπιά ενέργειας στην ίδια γραμμή, οι περιγραφές των καρτελών δεν χάνονται ποτέ,
-    // ροή LTR εκτός από τα αραβικά (RTL) - σε όλες τις 14 γλώσσες στο ελάχιστο πλάτος παραθύρου.
+    // Responsive update strips, visible horizontal tab labels and RTL/LTR flow in all 14 languages at minimum window width.
     public class UpdateManagerLayoutTests
     {
         private static readonly string[] Languages = { "el", "en", "de", "fr", "es", "ko", "zh", "it", "ru", "ja", "pt", "tr", "ar", "hi" };
@@ -61,13 +60,36 @@ namespace OptimizerWpf.Tests
                         if (ys != 1) problems.Add($"{lang}: the tabs are on {ys} rows (must be one)");
                         var expected = lang == "ar" ? FlowDirection.RightToLeft : FlowDirection.LeftToRight;
                         if (w.FlowDirection != expected) problems.Add($"{lang}: window flow direction is {w.FlowDirection}");
-                        // φίλτρα και κουμπιά «Αναβάθμιση επιλεγμένων» / MS Store στο ίδιο ύψος (ίδια γραμμή)
-                        var chips = Descendants<RadioButton>(w).FirstOrDefault(r => r.Name == "ChipAll");
+                        // Responsive update controls: the filter strip and action strip have
+                        // separate rows; wrapping is allowed without clipping or overlap.
+                        var filters = Descendants<WrapPanel>(w).FirstOrDefault(p => p.Name == "PanelUpdateFilters");
                         var upg = Descendants<Button>(w).FirstOrDefault(b => b.Name == "BtnUpgradeSelected");
                         var ms = Descendants<Button>(w).FirstOrDefault(b => b.Name == "BtnCheckMsStore");
-                        if (chips == null || upg == null || ms == null) { problems.Add($"{lang}: filter chips or action buttons not found"); continue; }
-                        double Mid(FrameworkElement e) => e.TransformToAncestor(w).Transform(new Point(0, e.ActualHeight / 2)).Y;
-                        if (Math.Abs(Mid(chips) - Mid(upg)) > 24 || Math.Abs(Mid(upg) - Mid(ms)) > 1) problems.Add($"{lang}: filters and action buttons are not on one row ({Mid(chips):0}/{Mid(upg):0}/{Mid(ms):0})");
+                        if (filters == null || upg == null || ms == null || upg.Parent is not WrapPanel actions ||
+                            !ReferenceEquals(ms.Parent, actions) || filters.Parent is not Grid host ||
+                            !ReferenceEquals(actions.Parent, host))
+                        { problems.Add($"{lang}: filter/action layout missing"); continue; }
+                        Rect Bounds(FrameworkElement e) => e.TransformToAncestor(host).TransformBounds(
+                            new Rect(0, 0, e.ActualWidth, e.ActualHeight));
+                        bool Inside(Rect outer, Rect inner) => inner.Left >= outer.Left - 1 &&
+                            inner.Top >= outer.Top - 1 && inner.Right <= outer.Right + 1 &&
+                            inner.Bottom <= outer.Bottom + 1;
+                        var filterBounds = Bounds(filters);
+                        var actionBounds = Bounds(actions);
+                        if (actionBounds.Top < filterBounds.Bottom - 1)
+                            problems.Add($"{lang}: action strip overlaps filters");
+                        var chips = filters.Children.OfType<RadioButton>().ToArray();
+                        if (chips.Length != 4) problems.Add($"{lang}: expected all four filter chips");
+                        foreach (var control in chips.Cast<FrameworkElement>().Concat(new FrameworkElement[] { upg, ms }))
+                        {
+                            var bounds = Bounds(control);
+                            var panelBounds = control is RadioButton ? filterBounds : actionBounds;
+                            if (!control.IsVisible || bounds.Width <= 0 || bounds.Height <= 0 || !Inside(panelBounds, bounds))
+                                problems.Add($"{lang}: {control.Name} is hidden or outside its strip");
+                        }
+                        var overlap = Rect.Intersect(Bounds(upg), Bounds(ms));
+                        if (!overlap.IsEmpty && overlap.Width > 1 && overlap.Height > 1)
+                            problems.Add($"{lang}: update action buttons overlap");
                     }
                     // Verify the actual new-install default independently rather
                     // than transforming hidden horizontal visuals.
