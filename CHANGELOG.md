@@ -1,6 +1,3 @@
-## 2027-01-01 — Parallel notification reconciliation
-- Reconciled the two Claude notification commits with the canonical 7.5 source: one existing preference, one shared OPSIS.UI admission path, recheck persistent skip/seen before presentation, mark only accepted delivery, preserve notification marker on failed submission, restore tray click action on failure and bound UTF-16 balloon text. Prevent reentrant branded popup and migrate legacy preference on read. Existing dashboard/visual changes retained; native acceptance pending.
-
 # Changelog
 
 All notable changes to GearWin (formerly "PC Performance & Maintenance Suite"), summarized here for
@@ -10,6 +7,7 @@ available inside the app itself, via Help/Instructions → the "Version History"
 Format loosely follows [Keep a Changelog](https://keepachangelog.com/).
 
 ## Unreleased — 7.5.0-dev.1
+- Reconciled the two Claude notification commits with the canonical 7.5 source: one existing preference, one shared OPSIS.UI admission path, recheck persistent skip/seen before presentation, mark only accepted delivery, preserve notification marker on failed submission, restore tray click action on failure and bound UTF-16 balloon text. Prevent reentrant branded popup and migrate legacy preference on read. Existing dashboard/visual changes retained; native acceptance pending.
 - Disk benchmark report: with three or more saved runs of the same volume it also states their median and range.
 - Clipboard history: a saved history that cannot be read is set aside instead of being overwritten; clearing the history removes it too.
 - Hosts file: the new text is written completely before it replaces the old file.
