@@ -1,0 +1,736 @@
+name: GearWin 7.5 serial candidate certification
+on:
+  push:
+    branches: ['qa/gearwin-7.5-serial-20270101']
+    paths: ['.github/workflows/serial-candidate-20270101.yml']
+permissions:
+  contents: read
+concurrency:
+  group: gearwin-75-serial-candidate
+  cancel-in-progress: false
+jobs:
+  serial-windows:
+    runs-on: windows-2025
+    timeout-minutes: 340
+    env:
+      GH_TOKEN: ${{ github.token }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: 11.0.x
+      - name: Verify frozen source
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          if ($env:RUNNER_ENVIRONMENT -ne 'github-hosted') { throw 'Disposable runner required' }
+          if ((git rev-parse HEAD^) -ne 'f158241e0c0bbc42664537f043a88a6429ac8baa') { throw 'Wrong product source' }
+          if (@(git diff --name-only HEAD^ HEAD) -join ',' -ne '.github/workflows/serial-candidate-20270101.yml') { throw 'Unexpected product delta' }
+          New-Item -ItemType Directory -Force "$env:RUNNER_TEMP/serial-receipts" | Out-Null
+          [ordered]@{ workflowCommit=$env:GITHUB_SHA; productCommit='f158241e0c0bbc42664537f043a88a6429ac8baa'; runId=$env:GITHUB_RUN_ID; runner=$env:RUNNER_OS; deferred=@('second Windows image','two 300-minute endurance modes','physical device and DPI','Linux recovery boot and migration rehearsal','corrected R7 video') } | ConvertTo-Json | Set-Content "$env:RUNNER_TEMP/serial-receipts/scope.json"
+      - name: Full desktop and migration tests
+        shell: pwsh
+        run: ./tools/ci-test-dotnet.ps1 -ResultsDirectory "$env:RUNNER_TEMP/serial-receipts/tests"
+      - name: Native visual sweep of all pages languages and skins
+        if: ${{ !cancelled() }}
+        shell: pwsh
+        env:
+          GEARWIN_TEST_HOST: '1'
+          GEARWIN_UI_SWEEP: ${{ runner.temp }}/ui-sweep
+        run: |
+          dotnet test wpf/OptimizerWpf.Tests -c Release --filter FullyQualifiedName~UiSweepTests --logger 'trx;LogFileName=ui-sweep.trx' --results-directory "$env:RUNNER_TEMP/serial-receipts" --blame-hang-timeout 30m --blame-hang-dump-type none
+          if ($LASTEXITCODE -ne 0) { throw 'UI sweep failed' }
+      - name: Native secondary window clickthrough
+        if: ${{ !cancelled() }}
+        shell: pwsh
+        env:
+          GEARWIN_TEST_HOST: '1'
+          GEARWIN_UI_CLICKTHROUGH: '1'
+        run: |
+          dotnet test wpf/OptimizerWpf.Tests -c Release --filter FullyQualifiedName~UIAutomationClickThroughTests --logger 'trx;LogFileName=clickthrough.trx' --results-directory "$env:RUNNER_TEMP/serial-receipts" --blame-hang-timeout 15m --blame-hang-dump-type none
+          if ($LASTEXITCODE -ne 0) { throw 'Clickthrough failed' }
+      - name: Capture actual application controls in an isolated test process
+        if: ${{ !cancelled() }}
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $env:GS_SNAPSHOT_DIR = Join-Path $env:RUNNER_TEMP 'product-snapshots'
+          $env:GEARWIN_TEST_HOST = '1'
+          $source = @'
+          using System;
+          using System.IO;
+          using System.Threading;
+          using System.Windows;
+          using System.Windows.Media;
+          using System.Windows.Media.Imaging;
+          using System.Windows.Threading;
+          using Xunit;
+          using OptimizerWpf.Services;
+          using OptimizerWpf.Views;
+          namespace OptimizerWpf.Tests;
+          public class ProductCaptureTests
+          {
+              static void Pump(int milliseconds)
+              {
+                  var frame = new DispatcherFrame();
+                  var timer = new DispatcherTimer { Interval = TimeSpan.FromMilliseconds(milliseconds) };
+                  timer.Tick += (_, _) => { timer.Stop(); frame.Continue = false; };
+                  timer.Start();
+                  Dispatcher.PushFrame(frame);
+              }
+              static void Save(Window window, string output)
+              {
+                  window.UpdateLayout();
+                  var w = (int)Math.Ceiling(window.ActualWidth);
+                  var h = (int)Math.Ceiling(window.ActualHeight);
+                  if (w < 400 || h < 300) throw new Exception("Window too small");
+                  var bitmap = new RenderTargetBitmap(w,h,96,96,PixelFormats.Pbgra32);
+                  bitmap.Render(window);
+                  var png = new PngBitmapEncoder();
+                  png.Frames.Add(BitmapFrame.Create(bitmap));
+                  using var stream = File.Create(output);
+                  png.Save(stream);
+              }
+              static void SaveDeck(FrameworkElement deck, string output)
+              {
+                  deck.UpdateLayout();
+                  int w=(int)Math.Ceiling(deck.ActualWidth),h=(int)Math.Ceiling(deck.ActualHeight);
+                  if(w<190||h<190)throw new Exception("Circular update deck clipped.");
+                  var bitmap=new RenderTargetBitmap(w,h,96,96,PixelFormats.Pbgra32);
+                  bitmap.Render(deck);
+                  var png=new PngBitmapEncoder();png.Frames.Add(BitmapFrame.Create(bitmap));
+                  using var stream=File.Create(output);png.Save(stream);
+              }
+              static T? Find<T>(DependencyObject root) where T:DependencyObject
+              {
+                  if(root is T match)return match;
+                  for(int i=0;i<VisualTreeHelper.GetChildrenCount(root);i++)
+                  {
+                      var result=Find<T>(VisualTreeHelper.GetChild(root,i));
+                      if(result!=null)return result;
+                  }
+                  return null;
+              }
+              static void CaptureUpdater(MainWindow window,string output,int theme,string? design=null)
+              {
+                  window.SelectTab("Bloatware");Pump(600);
+                  var view=Find<OptimizerWpf.Views.OptimizationView>(window) ?? throw new Exception("Updater not mounted");
+                  var deck=(FrameworkElement)view.FindName("UpdateCommandDeck");
+                  var rows=(System.Collections.ObjectModel.ObservableCollection<WingetUpdateRow>)
+                      typeof(OptimizerWpf.Views.OptimizationView).GetField("_windowsUpdates",System.Reflection.BindingFlags.NonPublic|System.Reflection.BindingFlags.Static)!.GetValue(null)!;
+                  var prior=System.Linq.Enumerable.ToArray(rows);
+                  void Shot(string state){Pump(250);window.UpdateLayout();SaveDeck(deck,Path.Combine(output,design==null ? $"{theme}-updater-{state}.png" : $"{theme}-updater-{design}-{state}.png"));}
+                  try
+                  {
+                      rows.Clear();Shot("ready");
+                      OptimizerWpf.Views.OptimizationView.AppScan.TryBegin();Shot("scan");
+                      var ctor=typeof(WingetUpdateRow).GetConstructors()[0];
+                      rows.Add((WingetUpdateRow)ctor.Invoke(new object[]{new WingetUpdate("CI fixture","Fixture.App","1.0","2.0","windowsupdate")}));
+                      OptimizerWpf.Views.OptimizationView.AppScan.End();Shot("update");
+                      OptimizerWpf.Views.OptimizationView.AppScan.TryBegin(installing:true);Shot("install");
+                  }
+                  finally
+                  {
+                      OptimizerWpf.Views.OptimizationView.AppScan.End();rows.Clear();foreach(var row in prior)rows.Add(row);
+                  }
+              }
+              static void CaptureBenchmarks(MainWindow window,string output,int theme)
+              {
+                  window.SelectTab("Health#1");Pump(800);
+                  var power=Find<PowerToolsCards>(window) ?? throw new Exception("Benchmark controls not mounted");
+                  var root=TabLayout.RootPanel(power) ?? throw new Exception("Benchmark root missing");
+                  if(root.Children.Count!=5)throw new Exception("Benchmark card routing mismatch");
+                  void Shot(int index,string state)
+                  {
+                      var card=(FrameworkElement)root.Children[index];
+                      card.BringIntoView();Pump(200);window.UpdateLayout();card.UpdateLayout();
+                      int w=(int)Math.Ceiling(card.ActualWidth),h=(int)Math.Ceiling(card.ActualHeight);
+                      if(w<160||h<80)throw new Exception("Benchmark card clipped.");
+                      var bitmap=new RenderTargetBitmap(w,h,96,96,PixelFormats.Pbgra32);
+                      bitmap.Render(card);
+                      var png=new PngBitmapEncoder();png.Frames.Add(BitmapFrame.Create(bitmap));
+                      using var stream=File.Create(Path.Combine(output,$"{theme}-benchmark-{state}.png"));png.Save(stream);
+                  }
+                  Shot(1,"disk-idle");Shot(2,"cpu-idle");Shot(3,"gpu-idle");Shot(4,"wpf-idle");
+                  // Actual application controls with TEST-ONLY values, explicitly marked
+                  // in the capture; no native benchmark, sensor or production state is invoked.
+                  var flags=System.Reflection.BindingFlags.NonPublic|System.Reflection.BindingFlags.Static;
+                  var metrics=typeof(PowerToolsCards).GetMethod("ShowBenchmarkMetrics",flags)!;
+                  var bars=typeof(PowerToolsCards).GetMethod("AppendBenchmarkBars",flags)!;
+                  var panels=new[]{"DiskBenchmarkVisual","CpuBenchmarkVisual","GpuBenchmarkVisual","FrameBenchmarkVisual"};
+                  for(int i=0;i<panels.Length;i++)
+                  {
+                      var panel=(System.Windows.Controls.StackPanel)power.FindName(panels[i]);
+                      try
+                      {
+                          if(i==0)
+                              bars.Invoke(null,new object[]{panel,"MiB/s",new (string,double)[]{("Write · Fixture A",900),("Write · Fixture B",1200),("Read · Fixture A",1400),("Read · Fixture B",1600)}});
+                          else if(i<3)
+                          {
+                              if(i==2)
+                              {
+                                  var selector=(System.Windows.Controls.ComboBox)power.FindName("CmbGpuAdapter");
+                                  selector.ItemsSource=new[]{new DxgiAdapter("CI fixture GPU A",1,2,3,4,0,"fixture-a",false),new DxgiAdapter("CI fixture GPU B",5,6,7,8,0,"fixture-b",false)};
+                                  selector.SelectedIndex=0;
+                              }
+                              metrics.Invoke(null,new object[]{panel,new (string,string)[]{("128.0","MiB/s"),("0.250","s"),("52","max °C")}});
+                              bars.Invoke(null,new object[]{panel,"MiB/s",new (string,double)[]{("Fixture A",96),("Fixture B",128)}});
+                          }
+                          else bars.Invoke(null,new object[]{panel,"ms",new (string,double)[]{("P50",16.7),("P95",22.4),("Max",35.1)}});
+                          var notice=new System.Windows.Controls.TextBlock{Text="CI FIXTURE — NOT A MEASUREMENT",TextWrapping=TextWrapping.Wrap,FontWeight=FontWeights.Bold};
+                          notice.SetResourceReference(System.Windows.Controls.TextBlock.ForegroundProperty,"TextBrush");
+                          panel.Children.Insert(0,notice);
+                          Shot(i+1,new[]{"disk-fixture","cpu-fixture","gpu-fixture","wpf-fixture"}[i]);
+                      }
+                      finally
+                      {
+                          if(i==2) ((System.Windows.Controls.ComboBox)power.FindName("CmbGpuAdapter")).ItemsSource=null;
+                          panel.Children.Clear();panel.Visibility=Visibility.Collapsed;
+                      }
+                  }
+              }
+              static void CaptureIncidentTimeline(string output,int theme)
+              {
+                  var timeline=new HealthTimelineWindow();
+                  try
+                  {
+                      // No Show(), Loaded handler, Event Log query or archive
+                      // read. Use the actual window content and real row template.
+                      var at=new DateTimeOffset(2026,12,21,12,0,0,TimeSpan.Zero);
+                      var state=new IncidentObservationHistory.State();
+                      state.Record(at.AddMinutes(-4),IncidentMetric.Cpu,10);
+                      state.Record(at.AddMinutes(-3),IncidentMetric.Cpu,20);
+                      state.Record(at.AddMinutes(-2),IncidentMetric.Cpu,30);
+                      state.Record(at.AddSeconds(-5),IncidentMetric.Cpu,80);
+                      state.Record(at.AddSeconds(-5),IncidentMetric.Gpu,0);
+                      state.Record(at.AddSeconds(-5),IncidentMetric.Ram,null);
+                      state.Record(at.AddSeconds(-5),IncidentMetric.DiskCapacity,62,"C:");
+                      var entry=new TimelineEntry(at.LocalDateTime,TimelineKind.AppCrash,"CI FIXTURE — NOT A MEASUREMENT");
+                      var row=typeof(HealthTimelineWindow).GetMethod("Row",System.Reflection.BindingFlags.NonPublic|System.Reflection.BindingFlags.Static)!
+                          .Invoke(null,new object?[]{entry,state.Capture(),null});
+                      var list=(System.Windows.Controls.ItemsControl)timeline.FindName("ListTimeline");
+                      list.ItemsSource=new[]{row};
+                      ((System.Windows.Controls.TextBlock)timeline.FindName("TxtStatus")).Text="CI FIXTURE — NOT A MEASUREMENT";
+                      var root=(FrameworkElement)timeline.Content;
+                      root.Measure(new Size(760,900));root.Arrange(new Rect(0,0,760,900));root.UpdateLayout();Pump(200);
+                      SaveDeck(root,Path.Combine(output,$"{theme}-incident-fixture.png"));
+                  }
+                  finally { timeline.Close(); }
+              }
+              static void CaptureGameOverlay(string output,int theme)
+              {
+                  var widget=new DesktopWidgetWindow();
+                  try
+                  {
+                      // Isolated CI process, never Show or start an ETW session.
+                      ((FrameworkElement)widget.FindName("RowFps")).Visibility=Visibility.Visible;
+                      var label=(System.Windows.Controls.TextBlock)widget.FindName("TxtGameName");
+                      label.Visibility=Visibility.Visible;label.Text="CI FIXTURE — NOT A MEASUREMENT";
+                      ((System.Windows.Controls.TextBlock)widget.FindName("TxtFps")).Text="60";
+                      var root=(FrameworkElement)widget.Content;
+                      var method=typeof(DesktopWidgetWindow).GetMethod("RenderPresentTiming",System.Reflection.BindingFlags.NonPublic|System.Reflection.BindingFlags.Instance)!;
+                      void Shot(string state,GamePresentWindow.Observation? observation)
+                      {
+                          method.Invoke(widget,new object?[]{observation});
+                          root.Measure(new Size(230,double.PositiveInfinity));
+                          root.Arrange(new Rect(0,0,230,Math.Max(200,root.DesiredSize.Height)));
+                          root.UpdateLayout();
+                          SaveDeck(root,Path.Combine(output,$"{theme}-game-overlay-{state}.png"));
+                      }
+                      Shot("fixture",new GamePresentWindow.Observation(60,59,16.7,21.5,35.0));
+                      ((System.Windows.Controls.TextBlock)widget.FindName("TxtFps")).Text="—";
+                      Shot("unknown",null);
+                  }
+                  finally { widget.Close(); }
+              }
+              static void CaptureStorageMap(string output,int theme)
+              {
+                  var view=new DiskDrilldownWindow("CI FIXTURE — NOT A MEASUREMENT",Array.Empty<string>());
+                  try
+                  {
+                      var rows=new[]{
+                          new DiskSubfolderSize("Games",50){Bytes=50L<<30},
+                          new DiskSubfolderSize("Applications",20){Bytes=20L<<30},
+                          new DiskSubfolderSize("Media",15){Bytes=15L<<30},
+                          new DiskSubfolderSize("Documents",10){Bytes=10L<<30},
+                          new DiskSubfolderSize("Other",5){Bytes=5L<<30}};
+                      var flags=System.Reflection.BindingFlags.NonPublic|System.Reflection.BindingFlags.Instance;
+                      typeof(DiskDrilldownWindow).GetField("_snapshot",flags)!.SetValue(view,new DiskDrilldownSnapshot(rows,rows,rows,100L<<30,10,5,100));
+                      var now=new DateTimeOffset(2026,12,22,0,0,0,TimeSpan.Zero);
+                      var receipt=new DiskInventoryTrendService.Receipt(null,true){Points=new[]{
+                          new DiskInventoryTrendService.TrendPoint(now.AddDays(-2),70L<<30,7),
+                          new DiskInventoryTrendService.TrendPoint(now.AddDays(-1),90L<<30,9),
+                          new DiskInventoryTrendService.TrendPoint(now,100L<<30,10)}};
+                      typeof(DiskDrilldownWindow).GetField("_trend",flags)!.SetValue(view,receipt);
+                      typeof(DiskDrilldownWindow).GetMethod("RefreshResults",flags)!.Invoke(view,null);
+                      ((System.Windows.Controls.TextBlock)view.FindName("TxtScope")).Text="CI FIXTURE — NOT A MEASUREMENT";
+                      ((System.Windows.Controls.Expander)view.FindName("TrendPanel")).IsExpanded=true;
+                      var root=(FrameworkElement)view.Content;
+                      foreach(int width in new[]{820,440})
+                      {
+                          root.Measure(new Size(width,720));root.Arrange(new Rect(0,0,width,720));root.UpdateLayout();Pump(200);
+                          typeof(DiskDrilldownWindow).GetMethod("DrawMap",flags)!.Invoke(view,null);
+                          root.UpdateLayout();
+                          SaveDeck(root,Path.Combine(output,$"{theme}-storage-map-{width}.png"));
+                      }
+                  }
+                  finally { view.Close(); }
+              }
+              static void CaptureMigrationEvidence(string output,int theme)
+              {
+                  var view=new RecoveryCards();
+                  var plan=new GearWin.Migration.ApplicationPlan[]{
+                      new("Fixture A",GearWin.Migration.PlanStatus.CommandPreview,null,null,"",
+                          Verification:new(GearWin.Migration.VerificationStatus.InstalledOnDestination,null,null,""),
+                          DestinationMatch:new(GearWin.Migration.DestinationMatchStatus.ExplicitIdentityFound)),
+                      new("Fixture B",GearWin.Migration.PlanStatus.Manual,null,null,""),
+                      new("Fixture C",GearWin.Migration.PlanStatus.Unresolved,null,null,"",
+                          Verification:new(GearWin.Migration.VerificationStatus.NotConfirmed,null,null,""),
+                          DestinationMatch:new(GearWin.Migration.DestinationMatchStatus.MultipleMatches))};
+                  typeof(RecoveryCards).GetMethod("RenderMigrationEvidence",System.Reflection.BindingFlags.NonPublic|System.Reflection.BindingFlags.Instance)!
+                      .Invoke(view,new object[]{plan});
+                  var panel=(System.Windows.Controls.Expander)view.FindName("MigrationEvidencePanel");
+                  panel.Header="CI FIXTURE — NOT AN INSTALLATION";
+                  foreach(int width in new[]{820,440})
+                  {
+                      panel.Measure(new Size(width,double.PositiveInfinity));
+                      panel.Arrange(new Rect(0,0,width,panel.DesiredSize.Height));
+                      panel.UpdateLayout();
+                      SaveDeck(panel,Path.Combine(output,$"{theme}-migration-evidence-{width}.png"));
+                  }
+              }
+              static void CaptureMaintenanceReceipt(string output,int theme)
+              {
+                  var window=new HealthCheckWindow(false);
+                  try
+                  {
+                      var receipt=new MaintenanceStageReceipt(new[]{HealthMaintenanceStage.Cleanup,HealthMaintenanceStage.CleanupReadback,
+                          HealthMaintenanceStage.Memory,HealthMaintenanceStage.FinalReadback});
+                      receipt.Start(HealthMaintenanceStage.Cleanup);receipt.Finish(true);
+                      receipt.Start(HealthMaintenanceStage.CleanupReadback);receipt.Finish(false);
+                      typeof(HealthCheckWindow).GetMethod("RenderMaintenanceSequence",System.Reflection.BindingFlags.NonPublic|System.Reflection.BindingFlags.Instance)!
+                          .Invoke(window,new object[]{receipt});
+                      var panel=(System.Windows.Controls.Border)window.FindName("MaintenanceSequencePanel");
+                      var stack=(System.Windows.Controls.StackPanel)panel.Child;
+                      stack.Children.Insert(0,new System.Windows.Controls.TextBlock{Text="CI FIXTURE — NO MAINTENANCE EXECUTED",TextWrapping=TextWrapping.Wrap});
+                      foreach(int width in new[]{820,440})
+                      {
+                          panel.Measure(new Size(width,double.PositiveInfinity));
+                          panel.Arrange(new Rect(0,0,width,panel.DesiredSize.Height));
+                          panel.UpdateLayout();
+                          SaveDeck(panel,Path.Combine(output,$"{theme}-maintenance-receipt-{width}.png"));
+                      }
+                  }
+                  finally { window.Close(); }
+              }
+              static void CaptureDnsReview(string output,int theme)
+              {
+                  var view=new NetworkView();
+                  var panel=(System.Windows.Controls.Border)view.FindName("DnsInspectionPanel");
+                  var names=new System.Collections.Generic.Dictionary<string,string>(StringComparer.OrdinalIgnoreCase);
+                  const string first="{11111111-2222-3333-4444-555555555555}";
+                  const string second="{AAAAAAAA-BBBB-CCCC-DDDD-EEEEEEEEEEEE}";
+                  names[first]="CI fixture adapter A";names[second]="CI fixture adapter B";
+                  var complete=new DnsRestore.InspectionRow(first,new DnsRestore.RegistryObservation(
+                      new DnsServers("192.0.2.1",""),"static","automatic","192.0.2.1",""));
+                  var unknown=new DnsRestore.InspectionRow(second,new DnsRestore.RegistryObservation(
+                      null,"static","missing-key","192.0.2.2",null));
+                  var method=typeof(NetworkView).GetMethod("RenderDnsInspection",System.Reflection.BindingFlags.NonPublic|System.Reflection.BindingFlags.Instance)!;
+                  foreach(var state in new[]{"observed","blocked"})
+                  {
+                      var rows=state=="observed"?new[]{complete}:new[]{complete,unknown};
+                      method.Invoke(view,new object[]{new DnsRestore.Inspection(rows),names});
+                      var surface=(FrameworkElement)panel.Parent;
+                      var label=new System.Windows.Controls.TextBlock{Text="CI FIXTURE — NO DNS CHANGE",TextWrapping=TextWrapping.Wrap};
+                      var stack=(System.Windows.Controls.StackPanel)panel.Child;
+                      stack.Children.Insert(0,label);
+                      try
+                      {
+                          surface.Measure(new Size(820,double.PositiveInfinity));
+                          surface.Arrange(new Rect(0,0,820,surface.DesiredSize.Height));
+                          surface.UpdateLayout();
+                          SaveDeck(surface,Path.Combine(output,$"{theme}-dns-review-{state}.png"));
+                      }
+                      finally { stack.Children.Remove(label); }
+                  }
+              }
+              static void CaptureGameLibrary(string output,int theme)
+              {
+                  var view=new GamesMediaView();
+                  var card=(FrameworkElement)view.FindName("GameLibraryCard");
+                  var list=(System.Windows.Controls.ItemsControl)view.FindName("ListGames");
+                  ((System.Windows.Controls.CheckBox)view.FindName("ChkGameGrid")).IsChecked=true;
+                  typeof(GamesMediaView).GetMethod("ApplyLibraryLayout",System.Reflection.BindingFlags.NonPublic|System.Reflection.BindingFlags.Instance)!.Invoke(view,null);
+                  ((System.Windows.Controls.TextBlock)view.FindName("TxtGamesSummary")).Text="CI FIXTURE — NOT INSTALLED GAMES";
+                  var empty=(FrameworkElement)view.FindName("LibraryEmptyPanel");
+                  ((System.Windows.Controls.TextBlock)view.FindName("TxtLibraryEmpty")).Text="CI FIXTURE — empty library";
+                  empty.Visibility=Visibility.Visible;
+                  list.ItemsSource=Array.Empty<GameProviderGroupVm>();
+                  void Shot(string state)
+                  {
+                      foreach(int width in new[]{920,440})
+                      {
+                          // Re-measure after templates and width changes have settled.
+                          for(int pass=0;pass<3;pass++)
+                          {
+                              card.InvalidateMeasure();
+                              card.Measure(new Size(width,double.PositiveInfinity));
+                              card.Arrange(new Rect(0,0,width,card.DesiredSize.Height));
+                              card.UpdateLayout();Pump(100);
+                          }
+                          var hub=(FrameworkElement)view.FindName("GameProviderHub");
+                          if(hub.ActualHeight<=0||hub.TranslatePoint(new Point(0,hub.ActualHeight),card).Y>card.ActualHeight+1)
+                              throw new Exception("Game library provider hub clipped.");
+                          SaveDeck(card,Path.Combine(output,width==920 ? $"{theme}-games-library-{state}.png" : $"{theme}-games-library-{state}-narrow.png"));
+                      }
+                  }
+                  Shot("empty");
+                  empty.Visibility=Visibility.Collapsed;
+                  var providers=new[]{"Steam","Epic","GOG"};
+                  var colors=new[]{Colors.SteelBlue,Colors.DarkSlateBlue,Colors.DarkCyan};
+                  var groups=new System.Collections.Generic.List<GameProviderGroupVm>();
+                  for(int i=0;i<3;i++)
+                  {
+                      var row=new GameRowVm(new GameEntry(providers[i],(i+1).ToString(),"CI fixture game "+(i+1),"",((long)i+1)<<30,null,i==1,null,null,null));
+                      // Original geometric CI-only art; no fake game publisher cover.
+                      var art=new DrawingGroup();
+                      art.Children.Add(new GeometryDrawing(new SolidColorBrush(colors[i]),null,new RectangleGeometry(new Rect(0,0,190,254))));
+                      art.Children.Add(new GeometryDrawing(new SolidColorBrush(Color.FromArgb(120,255,255,255)),null,new EllipseGeometry(new Point(95,94),56,56)));
+                      art.Children.Add(new GeometryDrawing(Brushes.White,null,Geometry.Parse("M72,90 H118 V132 H72 Z")));
+                      art.Freeze();
+                      var cover=new DrawingImage(art);cover.Freeze();row.Cover=cover;
+                      groups.Add(new GameProviderGroupVm(new[]{row}));
+                  }
+                  list.ItemsSource=groups;
+                  ((System.Windows.Controls.TextBlock)view.FindName("TxtGamePage")).Text="1 / 1";
+                  var snapshot=new GameLibraryService.LibraryScan(groups.Select(g=>g.Selected.Entry).ToArray(),new[]{"Epic","Xbox"});
+                  typeof(GamesMediaView).GetMethod("RenderProviderCounts",System.Reflection.BindingFlags.NonPublic|System.Reflection.BindingFlags.Instance)!.Invoke(view,new object[]{snapshot});
+                  Shot("populated");
+                  ((System.Windows.Controls.CheckBox)view.FindName("ChkGameGrid")).IsChecked=false;
+                  typeof(GamesMediaView).GetMethod("ApplyLibraryLayout",System.Reflection.BindingFlags.NonPublic|System.Reflection.BindingFlags.Instance)!.Invoke(view,null);
+                  Shot("list");
+              }
+              static void CaptureSharedIcons(string output,int theme)
+              {
+                  var panel=new System.Windows.Controls.WrapPanel{Width=840,Margin=new Thickness(10)};
+                  var surface=new System.Windows.Controls.Border{Padding=new Thickness(16),Child=panel};
+                  surface.SetResourceReference(System.Windows.Controls.Border.BackgroundProperty,"CardBgBrush");
+                  foreach(var kind in Enum.GetValues<GlyphKind>())
+                  {
+                      if(kind==GlyphKind.None)continue;
+                      var tile=new System.Windows.Controls.StackPanel{Width=100,Margin=new Thickness(8)};
+                      var icons=new System.Windows.Controls.WrapPanel{HorizontalAlignment=HorizontalAlignment.Center};
+                      icons.Children.Add(new HeaderGlyphIcon{Kind=kind,Width=24,Height=24,Margin=new Thickness(0,12,8,0)});
+                      icons.Children.Add(new HeaderGlyphIcon{Kind=kind,Width=48,Height=48});
+                      tile.Children.Add(icons);
+                      var text=new System.Windows.Controls.TextBlock{Text=kind.ToString(),TextAlignment=TextAlignment.Center,TextWrapping=TextWrapping.Wrap};
+                      text.SetResourceReference(System.Windows.Controls.TextBlock.ForegroundProperty,"TextBrush");
+                      tile.Children.Add(text);panel.Children.Add(tile);
+                  }
+                  surface.Measure(new Size(900,double.PositiveInfinity));
+                  surface.Arrange(new Rect(0,0,900,surface.DesiredSize.Height));
+                  surface.UpdateLayout();
+                  SaveDeck(surface,Path.Combine(output,$"{theme}-shared-vector-icons.png"));
+              }
+              [Fact]
+              public void CaptureAllMainPages()
+              {
+                  var output = Environment.GetEnvironmentVariable("GS_SNAPSHOT_DIR");
+                  if (string.IsNullOrEmpty(output)) return;
+                  Directory.CreateDirectory(output);
+                  Exception? error = null;
+                  var thread = new Thread(() =>
+                  {
+                      try
+                      {
+                          if (Application.Current == null) { var app = new OptimizerWpf.App(); app.InitializeComponent(); }
+                          Application.Current!.ShutdownMode = ShutdownMode.OnExplicitShutdown;
+                          ThemeManager.LoadPersisted();
+                          var window = new MainWindow { Width=1400, Height=850 };
+                          window.Show();
+                          Pump(1000);
+                          foreach(var theme in new[]{0,1})
+                          {
+                              if(theme==1) ThemeManager.ToggleLightDark();
+                              CaptureUpdater(window,output,theme);
+                              var originalPair=ThemeManager.CurrentPair;
+                              try
+                              {
+                                  foreach(var design in new[]{(Pair:ThemeCatalog.GamingHub,Name:"orbit"),(Pair:ThemeCatalog.WindowsClassic,Name:"command"),(Pair:ThemeCatalog.Windows11Settings,Name:"fluent")})
+                                  {
+                                      ThemeManager.PreviewTheme(design.Pair);Pump(300);
+                                      CaptureUpdater(window,output,theme,design.Name);
+                                  }
+                              }
+                              finally { ThemeManager.PreviewTheme(originalPair);Pump(300); }
+                              CaptureSharedIcons(output,theme);
+                              CaptureBenchmarks(window,output,theme);
+                              CaptureIncidentTimeline(output,theme);
+                              CaptureGameOverlay(output,theme);
+                              CaptureStorageMap(output,theme);
+                              CaptureMigrationEvidence(output,theme);
+                              CaptureMaintenanceReceipt(output,theme);
+                              CaptureGameLibrary(output,theme);
+                              CaptureDnsReview(output,theme);
+                              foreach(var tag in new[]{"Home","Bloatware","Health","Network","GamesMedia","Tweaks","System"})
+                              {
+                                  int count=TabLayout.SubPages(tag)?.Count ?? 1;
+                                  for(var i=0;i<count;i++)
+                                  {
+                                      window.SelectTab(tag+"#"+i);
+                                      Pump(600);
+                                      Save(window,Path.Combine(output,$"{theme}-{tag}-{i}.png"));
+                                  }
+                              }
+                          }
+                          window.Close();
+                      } catch(Exception ex) { error=ex; }
+                  });
+                  thread.SetApartmentState(ApartmentState.STA);
+                  thread.Start();
+                  if(!thread.Join(TimeSpan.FromMinutes(8))) throw new TimeoutException("Page rendering timeout");
+                  if(error!=null) throw error;
+              }
+          }
+          '@
+          Set-Content 'wpf/OptimizerWpf.Tests/ProductCaptureTests.cs' -Value $source -Encoding utf8
+          dotnet test 'wpf/OptimizerWpf.Tests/OptimizerWpf.Tests.csproj' -c Release --filter FullyQualifiedName~ProductCaptureTests
+          if ($LASTEXITCODE -ne 0) { throw 'Rendering tests failed' }
+      - name: Verify actual main-tab selection independently of screenshot capture
+        if: ${{ !cancelled() }}
+        shell: pwsh
+        env:
+          GEARWIN_TEST_HOST: '1'
+        run: |
+          $out = Join-Path $env:RUNNER_TEMP 'native-routing'
+          New-Item -ItemType Directory -Force $out | Out-Null
+          Copy-Item -LiteralPath 'tools/audit/MainTabAutomationAuditTests.cs' -Destination 'wpf/OptimizerWpf.Tests/MainTabAutomationAuditTests.cs'
+          dotnet test wpf/OptimizerWpf.Tests -c Release --filter FullyQualifiedName~MainTabAutomationAuditTests --logger 'console;verbosity=normal' --logger 'trx;LogFileName=main-navigation.trx' --results-directory $out --blame-hang-timeout 4m --blame-hang-dump-type none
+          if ($LASTEXITCODE -ne 0) { throw 'Main tab automation failed' }
+      - name: Validate gallery for review
+        if: ${{ !cancelled() }}
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $src = Join-Path $env:RUNNER_TEMP 'product-snapshots'
+          $files = @(Get-ChildItem $src -Recurse -File -Filter '*.png')
+          if ($files.Count -lt 24) { throw "Too few screenshots: $($files.Count)" }
+          foreach ($theme in @(0,1)) { foreach ($state in @('ready','scan','update','install')) {
+            if (!(Test-Path (Join-Path $src "$theme-updater-$state.png"))) { throw "Missing circular updater state: $theme/$state" }
+          } }
+          foreach ($theme in @(0,1)) { foreach ($state in @('disk-idle','cpu-idle','gpu-idle','wpf-idle','disk-fixture','cpu-fixture','gpu-fixture','wpf-fixture')) {
+            if (!(Test-Path (Join-Path $src "$theme-benchmark-$state.png"))) { throw "Missing benchmark card: $theme/$state" }
+          } }
+          foreach ($theme in @(0,1)) {
+            if (!(Test-Path (Join-Path $src "$theme-incident-fixture.png"))) { throw "Missing incident chart: $theme" }
+          }
+          foreach ($theme in @(0,1)) { foreach ($state in @('fixture','unknown')) {
+            if (!(Test-Path (Join-Path $src "$theme-game-overlay-$state.png"))) { throw "Missing game overlay: $theme/$state" }
+          } }
+          foreach ($theme in @(0,1)) { foreach ($width in @(820,440)) {
+            if (!(Test-Path (Join-Path $src "$theme-storage-map-$width.png"))) { throw "Missing storage map: $theme/$width" }
+          } }
+          foreach ($theme in @(0,1)) { foreach ($width in @(820,440)) {
+            if (!(Test-Path (Join-Path $src "$theme-migration-evidence-$width.png"))) { throw "Missing migration evidence: $theme/$width" }
+          } }
+          foreach ($theme in @(0,1)) { foreach ($width in @(820,440)) {
+            if (!(Test-Path (Join-Path $src "$theme-maintenance-receipt-$width.png"))) { throw "Missing maintenance receipt: $theme/$width" }
+          } }
+          foreach ($theme in @(0,1)) { foreach ($state in @('empty','populated','list')) {
+            foreach ($suffix in @('','-narrow')) {
+              if (!(Test-Path (Join-Path $src "$theme-games-library-$state$suffix.png"))) { throw "Missing game library: $theme/$state$suffix" }
+            }
+          } }
+          foreach ($theme in @(0,1)) {
+            if (!(Test-Path (Join-Path $src "$theme-shared-vector-icons.png"))) { throw "Missing icon sheet: $theme" }
+            foreach ($design in @('orbit','command','fluent')) { foreach ($state in @('ready','scan','update','install')) {
+              if (!(Test-Path (Join-Path $src "$theme-updater-$design-$state.png"))) { throw "Missing updater design: $theme/$design/$state" }
+            } }
+          }
+          foreach ($theme in @(0,1)) { foreach ($state in @('observed','blocked')) {
+            if (!(Test-Path (Join-Path $src "$theme-dns-review-$state.png"))) { throw "Missing DNS review: $theme/$state" }
+          } }
+          Add-Type -AssemblyName System.Drawing
+          foreach ($file in $files) {
+            $image = [Drawing.Image]::FromFile($file.FullName)
+            try { if ($image.Width -lt 32 -or $image.Height -lt 32) { throw "Invalid image: $($file.Name)" } } finally { $image.Dispose() }
+          }
+          "Validated $($files.Count) screenshots from $env:GITHUB_SHA" | Set-Content (Join-Path $src 'capture-source.txt')
+      - name: Offline manifest tamper fixtures
+        if: ${{ !cancelled() }}
+        shell: powershell
+        run: ./tools/test-installer-release-manifest.ps1
+      - name: Build once and verify exact candidate installer
+        id: build
+        if: ${{ !cancelled() }}
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          ./tools/ci-install-inno.ps1
+          ./tools/build-setup-ci.ps1
+          ./tools/ci/verify-candidate-setup.ps1 -Directory installer/Output
+          New-Item -ItemType Directory -Force assets | Out-Null
+          Copy-Item installer/Output/GearWin-Setup.exe, installer/Output/GearWin-Setup.exe.sha256 assets
+          Compress-Archive -Path wpf/OptimizerWpf/publish/win-x64/* -DestinationPath assets/GearWin-candidate-portable.zip
+          Get-ChildItem assets | Get-FileHash -Algorithm SHA256 | ConvertTo-Json | Set-Content "$env:RUNNER_TEMP/serial-receipts/binary-sha256.json"
+      - name: Check the published SHA-256 files
+        if: ${{ !cancelled() && steps.build.outcome == 'success' }}
+        shell: pwsh
+        run: |
+          $bad = 0
+          $strict = $true
+          if ($strict -and -not (Test-Path assets/GearWin-Setup.exe.sha256 -PathType Leaf)) { throw 'Candidate installer checksum is missing' }
+          Get-ChildItem assets -Filter *.sha256 | ForEach-Object {
+            $target = Join-Path assets ($_.Name -replace '\.sha256$','')
+            if (Test-Path $target) {
+              $want = ((Get-Content $_.FullName -Raw).Trim() -split '\s+')[0].ToLower()
+              $got = (Get-FileHash $target -Algorithm SHA256).Hash.ToLower()
+              if ($want -ne $got) { "MISMATCH $($_.Name)"; $bad++ } else { "ok  $($_.Name)" }
+            } elseif ($strict) { "MISSING $target"; $bad++ }
+          }
+          if ($bad) { throw "$bad checksum file(s) do not match" }
+      - name: Microsoft Defender scan (fresh signatures)
+        if: ${{ !cancelled() && steps.build.outcome == 'success' }}
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $strict = $true
+          try { Set-Service WinDefend -StartupType Automatic -ErrorAction SilentlyContinue; Start-Service WinDefend -ErrorAction SilentlyContinue } catch { }
+          $svc = Get-Service WinDefend -ErrorAction SilentlyContinue
+          "WinDefend: $($svc.Status)"
+          if ($svc.Status -ne 'Running') {
+            if ($strict) { throw 'Defender service unavailable; candidate not verified' }
+            Write-Warning 'Defender service unavailable; NOT VERIFIED'
+            return
+          }
+          try { Update-MpSignature -ErrorAction Stop } catch {
+            if ($strict) { throw }
+            Write-Warning 'Defender signature update failed; NOT VERIFIED'
+          }
+          $dir = (Resolve-Path assets).Path
+          $mp = Join-Path $env:ProgramFiles 'Windows Defender\MpCmdRun.exe'
+          if (-not (Test-Path $mp)) { $mp = (Get-ChildItem "$env:ProgramData\Microsoft\Windows Defender\Platform" -Recurse -Filter MpCmdRun.exe -ErrorAction SilentlyContinue | Sort-Object FullName -Descending | Select-Object -First 1).FullName }
+          if (-not $mp -or -not (Test-Path $mp)) {
+            if ($strict) { throw 'Defender scanner unavailable; candidate not verified' }
+            Write-Warning 'Defender scanner unavailable; NOT VERIFIED'
+            return
+          }
+          $targets = @(Get-ChildItem -LiteralPath $dir -File | Where-Object Extension -in '.exe','.zip')
+          if ($targets.Count -eq 0) { throw 'No executable or portable ZIP was scanned' }
+          foreach ($target in $targets) {
+            $o = & $mp -Scan -ScanType 3 -File $target.FullName -DisableRemediation 2>&1 | Out-String
+            $code = $LASTEXITCODE
+            "Defender: $($target.Name), exit=$code"
+            $o
+            if ($code -ne 0 -or $o -match '0x8[0-9a-fA-F]{7}' -or ($o -match 'found [1-9]\d* threats')) {
+              throw "Defender detection or scan failure: $($target.Name)"
+            }
+          }
+          "Defender: $($targets.Count) completed scans, no detection reported"
+      - name: Trace scan inside the portable zips (personal data and build paths)
+        if: ${{ !cancelled() && steps.build.outcome == 'success' }}
+        shell: pwsh
+        run: |
+          # Reuse the canonical release-hygiene guard; do not copy private trace literals into YAML.
+          $guard = Get-Content -Raw 'wpf/OptimizerWpf.Tests/ReleaseHygieneTests.cs'
+          $declaration = [regex]::Match($guard, '(?m)^\s*private static readonly string\[\] Forbidden = \{ (?<patterns>[^}\r\n]+) \};')
+          if (-not $declaration.Success) { throw 'Canonical trace guard declaration not found' }
+          $patterns = @([regex]::Matches($declaration.Groups['patterns'].Value, '@?"([^"]+)"') | ForEach-Object { $_.Groups[1].Value })
+          if ($patterns.Count -ne 7 -or @($patterns | Sort-Object -Unique).Count -ne 7) { throw 'Canonical trace guard pattern set changed; review required' }
+          # D:\a\GearWin\ is the runner build path of THIS repository's CI (other D:\a\ paths come from Microsoft and third-party binaries); the owner login in a public GitHub URL is not personal data
+          $work = Join-Path $env:RUNNER_TEMP 'trace'; New-Item -ItemType Directory -Force $work | Out-Null
+          $hits = @()
+          Get-ChildItem assets -Filter *.zip | ForEach-Object {
+            $d = Join-Path $work $_.BaseName; Expand-Archive $_.FullName $d -Force
+            Get-ChildItem $d -Recurse -File -Include *.exe,*.dll,*.pdb,*.json,*.config,*.js,*.html | ForEach-Object {
+              $b = [IO.File]::ReadAllBytes($_.FullName)
+              $u8 = [Text.Encoding]::Latin1.GetString($b); $u16 = [Text.Encoding]::Unicode.GetString($b)
+              for ($index = 0; $index -lt $patterns.Count; $index++) {
+                $p = $patterns[$index]
+                if ($u8.IndexOf($p, [StringComparison]::OrdinalIgnoreCase) -ge 0 -or $u16.IndexOf($p, [StringComparison]::OrdinalIgnoreCase) -ge 0) { $hits += "$($_.Name): forbidden trace pattern #$($index + 1)" }
+              }
+            }
+          }
+          $hits | Sort-Object -Unique | ForEach-Object { "TRACE: $_" }
+          if ($hits.Count -gt 0) { throw "$($hits.Count) trace(s) of personal data or build paths inside the release files" }
+          'trace scan: clean'
+      - name: Secrets scan of the repository (gitleaks)
+        if: ${{ !cancelled() }}
+        shell: pwsh
+        run: |
+          $v = '8.21.2'
+          Invoke-WebRequest "https://github.com/gitleaks/gitleaks/releases/download/v$v/gitleaks_${v}_windows_x64.zip" -OutFile gl.zip
+          Expand-Archive gl.zip gl -Force
+          ./gl/gitleaks.exe detect --source . --no-banner --redact -v --exit-code 1
+      - name: Protected journal ACL under a real standard user
+        if: ${{ !cancelled() }}
+        shell: powershell
+        run: |
+          $ErrorActionPreference = 'Stop'
+          if ($env:GITHUB_ACTIONS -ne 'true' -or $env:RUNNER_ENVIRONMENT -ne 'github-hosted') { throw 'Disposable hosted Windows runner required' }
+          $name = 'gwacl' + [Guid]::NewGuid().ToString('N').Substring(0,12)
+          $password = 'Gw!9a' + [Guid]::NewGuid().ToString('N')
+          Write-Host "::add-mask::$password"
+          $created = $false
+          try {
+            $account = New-LocalUser -Name $name -Password (ConvertTo-SecureString $password -AsPlainText -Force) -Description 'Disposable GearWin ACL fixture'
+            $created = $true
+            $users = Get-LocalGroup -SID 'S-1-5-32-545'
+            if (-not (Get-LocalGroupMember -Group $users | Where-Object { $_.SID -eq $account.SID })) {
+              Add-LocalGroupMember -Group $users -Member $account
+            }
+            $env:GEARWIN_ACL_FIXTURE_ACCOUNT = $name
+            $env:GEARWIN_ACL_FIXTURE_PASSWORD = $password
+            dotnet test wpf/OptimizerWpf.Tests -c Release --filter FullyQualifiedName~NonAdminJournalAccessTests --logger 'console;verbosity=normal'
+            if ($LASTEXITCODE -ne 0) { throw 'Standard-user journal ACL fixture failed' }
+          } finally {
+            Remove-Item Env:GEARWIN_ACL_FIXTURE_PASSWORD,Env:GEARWIN_ACL_FIXTURE_ACCOUNT -ErrorAction SilentlyContinue
+            if ($created) { Remove-LocalUser -Name $name -ErrorAction Stop }
+          }
+      - name: Known-vulnerable NuGet packages
+        if: ${{ !cancelled() }}
+        shell: pwsh
+        run: |
+          # No solution file is required: every shipped project is listed explicitly.
+          foreach ($project in @('wpf/OptimizerWpf/OptimizerWpf.csproj','migration/GearWin.Migration.Cli/GearWin.Migration.Cli.csproj')) {
+            dotnet restore $project
+            if ($LASTEXITCODE -ne 0) { throw "restore failed: $project" }
+            dotnet list $project package --vulnerable --include-transitive 2>&1 | Tee-Object -Append vuln.txt
+            if ($LASTEXITCODE -ne 0) { throw "dependency listing failed: $project" }
+          }
+          if (Select-String -Path vuln.txt -Pattern '\bHigh\b|\bCritical\b|NU1900' -Quiet) { throw 'a High/Critical vulnerability, or an incomplete audit' }
+      - name: Installed fresh scenario
+        id: fresh
+        if: ${{ !cancelled() && steps.build.outcome == 'success' }}
+        shell: pwsh
+        run: |
+          ./tools/e2e-installer.ps1 -Scenario fresh -NewSetup (Resolve-Path installer/Output/GearWin-Setup.exe).Path -Out "$env:RUNNER_TEMP/serial-receipts/fresh"
+      - name: Installed upgrade from latest published version
+        id: upgrade
+        if: ${{ !cancelled() && steps.fresh.outcome == 'success' }}
+        shell: pwsh
+        run: |
+          ./tools/e2e-installer.ps1 -Scenario from-latest -NewSetup (Resolve-Path installer/Output/GearWin-Setup.exe).Path -Out "$env:RUNNER_TEMP/serial-receipts/upgrade"
+      - name: Installed in-app update scenario
+        if: ${{ !cancelled() && steps.upgrade.outcome == 'success' }}
+        shell: pwsh
+        run: |
+          ./tools/e2e-installer.ps1 -Scenario in-app -NewSetup (Resolve-Path installer/Output/GearWin-Setup.exe).Path -Out "$env:RUNNER_TEMP/serial-receipts/in-app"
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: gearwin-serial-receipts-${{ github.sha }}
+          path: |
+            ${{ runner.temp }}/serial-receipts
+            ${{ runner.temp }}/native-routing
+            ${{ runner.temp }}/ui-sweep
+            ${{ runner.temp }}/product-snapshots
+            installer/Output/GearWin-Setup.exe
+            installer/Output/GearWin-Setup.exe.sha256
+            installer/Output/GearWin-Setup.provenance.json
+            installer/Output/GearWin-release-manifest.json
+            vuln.txt
+          if-no-files-found: warn
+          retention-days: 30
